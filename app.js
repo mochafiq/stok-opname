@@ -708,7 +708,7 @@ function printLabels(list) {
   startPrint("sheet");
 }
 
-// Thermal printer labels: one 80 x 50 mm label per page (Xprinter XP-420B).
+// Thermal printer labels: one 80 x 40 mm label per page (Xprinter XP-420B).
 async function printThermal(list) {
   if (!list.length) { toast("Tidak ada barang untuk dibuatkan label."); return; }
   if (list.length > 50 && !(await confirmBox(`Cetak ${list.length} label?`, "Semua label ini akan dikirim ke printer. Persempit dulu dengan pencarian atau filter bila tidak semuanya perlu.", "Cetak"))) return;
@@ -728,7 +728,7 @@ async function printThermal(list) {
 function startPrint(mode) {
   $("#print-area").className = `print-area ${mode}`;
   $("#page-style").textContent = mode === "thermal"
-    ? "@page { size: 80mm 50mm; margin: 0; }"
+    ? "@page { size: 80mm 40mm; margin: 0; }"
     : "@page { size: auto; margin: 8mm; }";
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
   setTimeout(() => window.print(), 50);
