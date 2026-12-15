@@ -723,7 +723,8 @@ async function printThermal(list) {
     const label = document.createElement("div");
     label.className = "tlabel";
     const name = document.createElement("div");
-    name.className = "t-nama";
+    const len = (item.nama || "").length;
+    name.className = "t-nama" + (len > 220 ? " sangat-panjang" : len > 110 ? " panjang" : "");
     name.textContent = item.nama;
     label.append(span(item.kode, "t-kode"), name, span(`Lokasi: ${item.lokasi || "-"}`, "t-lokasi"));
     return label;

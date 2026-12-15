@@ -471,7 +471,7 @@
 
   // Built-in TSPL fonts are fixed width. Some Xprinter firmware prints no glyph for "-",
   // so hyphens are drawn as short bars at the place the character would be.
-  const FONT = { "3": [16, 24], "4": [24, 32] };
+  const FONT = { "1": [8, 12], "2": [12, 20], "3": [16, 24], "4": [24, 32] };
   function tsplTeks(x, y, font, mul, text) {
     const [w, h] = FONT[font];
     const cw = w * mul, ch = h * mul;
@@ -483,12 +483,29 @@
     return out;
   }
 
+  // The name gets the space between the code and the location line (dots 104 to 300).
+  // Use the largest font in which the whole name fits; only the smallest font may cut it.
+  const NAMA_FONT = [
+    { font: "3", chars: 37, lines: 6, step: 30 },
+    { font: "2", chars: 49, lines: 8, step: 24 },
+    { font: "1", chars: 74, lines: 12, step: 16 },
+  ];
+  function tsplNama(nama) {
+    for (const f of NAMA_FONT) {
+      const all = bungkus(nama, f.chars, 999);
+      if (all.length <= f.lines) return { ...f, lines: all };
+    }
+    const f = NAMA_FONT[NAMA_FONT.length - 1];
+    return { ...f, lines: bungkus(nama, f.chars, f.lines) };
+  }
+
   function tsplLabel(item, opsi) {
     const o = { bagian: "atas", gap: 2, putar: false, ...opsi };
     const x = 24;
     const out = tsplKepala(o);
     out.push(...tsplTeks(x, 24, "4", 2, tsplAman(item.kode)));
-    bungkus(item.nama, 37, 3).forEach((line, i) => out.push(...tsplTeks(x, 112 + i * 32, "3", 1, line)));
+    const n = tsplNama(item.nama);
+    n.lines.forEach((line, i) => out.push(...tsplTeks(x, 104 + i * n.step, n.font, 1, line)));
     out.push(`BAR ${x},312,${80 * 8 - 2 * x},3`);
     out.push(...tsplTeks(x, 332, "3", 1, bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]));
     out.push("PRINT 1,1", "");
@@ -508,6 +525,6 @@
     normalisasi, teksCari, cocokKataKunci, filterBarang, cariKode,
     kodeBaru, barangBaru, validasi, parseSeed,
     keBaris, barisDariTabel, rencanaImpor, terapkanImpor,
-    tsplLabel, tsplLewati, bungkus,
+    tsplLabel, tsplLewati, tsplNama, bungkus,
   };
 });
