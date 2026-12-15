@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="styles.css">
+  <style id="page-style"></style>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -118,7 +119,7 @@
       </div>
       <footer class="sheet-foot">
         <button type="button" class="btn btn-danger-ghost" id="btn-delete">Hapus</button>
-        <button type="button" class="btn btn-ghost" id="btn-label-one">Label QR</button>
+        <button type="button" class="btn btn-ghost" id="btn-label-one">Cetak label</button>
         <span class="grow"></span>
         <button type="button" class="btn btn-ghost" data-close>Batal</button>
         <button type="submit" class="btn btn-accent" id="btn-save">Simpan</button>
@@ -147,10 +148,11 @@
         <label class="btn btn-accent wide file-btn">Pilih file Excel (.xlsx, .xls, .csv)<input type="file" id="file-import" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"></label>
         <button type="button" class="btn btn-ghost wide" id="btn-template">Download template kosong</button>
       </div>
-      <h3>Label QR</h3>
-      <p class="hint">Cetak label berisi QR kode barang untuk ditempel di rak atau kemasan, supaya barang bisa di-scan.</p>
+      <h3>Cetak label</h3>
+      <p class="hint">Label printer termal berukuran 80 x 50 mm dan berisi nama, kode, dan lokasi barang. Di jendela cetak, pilih printer Xprinter, ukuran kertas 80 x 50 mm, dan margin "Tidak ada".</p>
       <div class="stack">
-        <button type="button" class="btn btn-ghost wide" id="btn-label-filter">Cetak label untuk hasil filter <small id="lbl-filter-n"></small></button>
+        <button type="button" class="btn btn-accent wide" id="btn-thermal-filter">Label termal untuk hasil filter <small id="lbl-thermal-n"></small></button>
+        <button type="button" class="btn btn-ghost wide" id="btn-label-filter">Lembar A4 label QR untuk hasil filter <small id="lbl-filter-n"></small></button>
       </div>
       <h3>Periode audit</h3>
       <div class="stack">

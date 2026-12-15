@@ -413,7 +413,7 @@ $("#btn-delete").addEventListener("click", async () => {
 
 $("#btn-label-one").addEventListener("click", () => {
   const item = items.find((i) => i.id === editingId);
-  if (item) printLabels([item]);
+  if (item) printThermal([item]);
 });
 
 $("#btn-scan-field").addEventListener("click", () => openScanner("field"));
@@ -506,6 +506,7 @@ function renderDataDialog() {
   $("#exp-filter-n").textContent = `${f} barang`;
   $("#exp-selisih-n").textContent = `${sel} barang`;
   $("#lbl-filter-n").textContent = `${f} label`;
+  $("#lbl-thermal-n").textContent = `${f} label`;
   const size = new Blob([localStorage.getItem(STORE_KEY) || ""]).size;
   const last = lastExport();
   $("#storage-info").textContent =
@@ -704,11 +705,37 @@ function printLabels(list) {
     label.append(text);
     return label;
   }));
+  startPrint("sheet");
+}
+
+// Thermal printer labels: one 80 x 50 mm label per page (Xprinter XP-420B).
+async function printThermal(list) {
+  if (!list.length) { toast("Tidak ada barang untuk dibuatkan label."); return; }
+  if (list.length > 50 && !(await confirmBox(`Cetak ${list.length} label?`, "Semua label ini akan dikirim ke printer. Persempit dulu dengan pencarian atau filter bila tidak semuanya perlu.", "Cetak"))) return;
+  const area = $("#print-area");
+  area.replaceChildren(...list.map((item) => {
+    const label = document.createElement("div");
+    label.className = "tlabel";
+    const name = document.createElement("div");
+    name.className = "t-nama";
+    name.textContent = item.nama;
+    label.append(span(item.kode, "t-kode"), name, span(`Lokasi: ${item.lokasi || "-"}`, "t-lokasi"));
+    return label;
+  }));
+  startPrint("thermal");
+}
+
+function startPrint(mode) {
+  $("#print-area").className = `print-area ${mode}`;
+  $("#page-style").textContent = mode === "thermal"
+    ? "@page { size: 80mm 50mm; margin: 0; }"
+    : "@page { size: auto; margin: 8mm; }";
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
   setTimeout(() => window.print(), 50);
 }
 
 $("#btn-label-filter").addEventListener("click", () => printLabels(filtered()));
+$("#btn-thermal-filter").addEventListener("click", () => printThermal(filtered()));
 
 // ---------- Scanner ----------
 

@@ -222,10 +222,15 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 /* ---------- Labels (print) ---------- */
 .print-area { display: none; }
 @media print {
-  @page { margin: 8mm; }
-  body { background: #fff; padding: 0; }
+  body { background: #fff; padding: 0 !important; margin: 0; }
   body > *:not(.print-area) { display: none !important; }
-  .print-area { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .print-area.sheet { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .print-area.thermal { display: block !important; }
+  .tlabel { width: 80mm; height: 49.5mm; box-sizing: border-box; padding: 3mm 4mm; overflow: hidden; break-after: page; display: flex; flex-direction: column; gap: 1.5mm; font-family: var(--font); color: #000; }
+  .tlabel:last-child { break-after: auto; }
+  .t-kode { font-size: 22pt; font-weight: 800; line-height: 1.05; letter-spacing: .02em; }
+  .t-nama { font-size: 13pt; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .t-lokasi { margin-top: auto; font-size: 13pt; font-weight: 600; border-top: .4mm solid #000; padding-top: 1.2mm; }
   .label { border: 1px dashed #999; padding: 3mm; display: grid; grid-template-columns: 22mm 1fr; gap: 3mm; align-items: center; break-inside: avoid; font: 9pt/1.25 var(--font); color: #000; }
   .label svg { width: 22mm; height: 22mm; }
   .label strong { display: block; font-size: 10pt; }
