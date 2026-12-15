@@ -423,6 +423,53 @@
     return out.concat(plan.baru.map((i) => ({ ...i, diubah: stamp })));
   }
 
+  // ---------- Thermal label (TSPL, 203 dpi = 8 dots/mm) ----------
+  // Commands for one 80 x 40 mm label: code, name (wrapped), location.
+  function tsplAman(s) {
+    return String(s || "").normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/"/g, "'").replace(/\s+/g, " ").trim();
+  }
+
+  function bungkus(text, maxChars, maxLines) {
+    const words = tsplAman(text).split(" ").filter(Boolean);
+    const lines = [];
+    let cur = "";
+    for (let w of words) {
+      while (w.length > maxChars) { // a single very long word
+        if (cur) { lines.push(cur); cur = ""; }
+        lines.push(w.slice(0, maxChars));
+        w = w.slice(maxChars);
+      }
+      if (!cur) cur = w;
+      else if (cur.length + 1 + w.length <= maxChars) cur += " " + w;
+      else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > maxLines) {
+      lines.length = maxLines;
+      const last = lines[maxLines - 1];
+      lines[maxLines - 1] = (last.length >= maxChars ? last.slice(0, maxChars - 2) : last) + "..";
+    }
+    return lines;
+  }
+
+  function tsplLabel(item, opsi) {
+    const o = { lebar: 80, tinggi: 40, gap: 2, putar: false, ...opsi };
+    const x = 24;
+    const out = [
+      `SIZE ${o.lebar} mm,${o.tinggi} mm`,
+      `GAP ${o.gap} mm,0 mm`,
+      `DIRECTION ${o.putar ? 0 : 1}`,
+      "REFERENCE 0,0",
+      "CLS",
+      `TEXT ${x},16,"4",0,2,2,"${tsplAman(item.kode)}"`,
+    ];
+    bungkus(item.nama, 37, 3).forEach((line, i) => out.push(`TEXT ${x},${92 + i * 30},"3",0,1,1,"${line}"`));
+    out.push(`BAR ${x},250,${o.lebar * 8 - 2 * x},3`);
+    out.push(`TEXT ${x},264,"3",0,1,1,"${bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]}"`);
+    out.push("PRINT 1,1", "");
+    return out.join("\r\n");
+  }
+
   return {
     LOKASI, STATUS_BARANG, KOLOM,
     kategoriDari, statusDari, parseAngka, parseTanggal, formatRupiah,
@@ -430,5 +477,6 @@
     normalisasi, teksCari, cocokKataKunci, filterBarang, cariKode,
     kodeBaru, barangBaru, validasi, parseSeed,
     keBaris, barisDariTabel, rencanaImpor, terapkanImpor,
+    tsplLabel, bungkus,
   };
 });

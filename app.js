@@ -507,6 +507,7 @@ function renderDataDialog() {
   $("#exp-selisih-n").textContent = `${sel} barang`;
   $("#lbl-filter-n").textContent = `${f} label`;
   $("#lbl-thermal-n").textContent = `${f} label`;
+  renderPrintSettings();
   const size = new Blob([localStorage.getItem(STORE_KEY) || ""]).size;
   const last = lastExport();
   $("#storage-info").textContent =
@@ -712,6 +713,7 @@ function printLabels(list) {
 async function printThermal(list) {
   if (!list.length) { toast("Tidak ada barang untuk dibuatkan label."); return; }
   if (list.length > 50 && !(await confirmBox(`Cetak ${list.length} label?`, "Semua label ini akan dikirim ke printer. Persempit dulu dengan pencarian atau filter bila tidak semuanya perlu.", "Cetak"))) return;
+  if (printMode() === "bt") { await printBluetooth(list); return; }
   const area = $("#print-area");
   area.replaceChildren(...list.map((item) => {
     const label = document.createElement("div");
@@ -736,6 +738,131 @@ function startPrint(mode) {
 
 $("#btn-label-filter").addEventListener("click", () => printLabels(filtered()));
 $("#btn-thermal-filter").addEventListener("click", () => printThermal(filtered()));
+
+// ---------- Bluetooth label printer (Web Bluetooth, Chrome on Android) ----------
+// Sends TSPL commands straight to the printer, so no print dialog is shown.
+// Common BLE "serial" services used by thermal printers; the first writable characteristic is used.
+const BT_SERVICES = [
+  "000018f0-0000-1000-8000-00805f9b34fb",
+  "0000ff00-0000-1000-8000-00805f9b34fb",
+  "0000ffe0-0000-1000-8000-00805f9b34fb",
+  "0000fee7-0000-1000-8000-00805f9b34fb",
+  "0000ae30-0000-1000-8000-00805f9b34fb",
+  "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+  "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
+];
+const PRINT_KEY = "stokopname.print";
+const bt = { device: null, char: null, chunk: 100, busy: false };
+const btSupported = () => !!(navigator.bluetooth && window.isSecureContext);
+
+function printPrefs() {
+  try { return JSON.parse(localStorage.getItem(PRINT_KEY)) || {}; } catch { return {}; }
+}
+function savePrintPrefs(p) { localStorage.setItem(PRINT_KEY, JSON.stringify({ ...printPrefs(), ...p })); }
+function printMode() {
+  const m = printPrefs().mode;
+  if (!btSupported()) return "dialog";
+  return m === "dialog" ? "dialog" : "bt";
+}
+
+function btStatusText() {
+  if (!btSupported()) return "Browser ini tidak bisa mencetak lewat Bluetooth. Buka aplikasi ini di Chrome pada HP Android.";
+  if (bt.char) return `Tersambung ke ${bt.device.name || "printer"}. Label langsung tercetak saat tombol cetak ditekan.`;
+  if (bt.device) return `${bt.device.name || "Printer"} terputus. Akan disambungkan lagi saat mencetak.`;
+  return "Belum tersambung. Nyalakan printer, lalu tekan Sambungkan dan pilih printer Xprinter di daftar.";
+}
+
+function renderPrintSettings() {
+  const mode = printMode();
+  $("#print-mode").value = mode;
+  $("#print-mode").disabled = !btSupported();
+  $("#bt-box").hidden = mode !== "bt";
+  $("#dialog-hint").hidden = mode !== "dialog";
+  $("#bt-status").textContent = btStatusText();
+  $("#bt-rotate").checked = !!printPrefs().putar;
+}
+
+async function btFindWritable(server) {
+  for (const uuid of BT_SERVICES) {
+    let service;
+    try { service = await server.getPrimaryService(uuid); } catch { continue; }
+    for (const c of await service.getCharacteristics()) {
+      if (c.properties.write || c.properties.writeWithoutResponse) return c;
+    }
+  }
+  return null;
+}
+
+async function btConnect(pick) {
+  if (!bt.device || pick) {
+    bt.device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BT_SERVICES });
+    bt.device.addEventListener("gattserverdisconnected", () => { bt.char = null; renderPrintSettings(); });
+    savePrintPrefs({ nama: bt.device.name || "" });
+  }
+  if (!bt.char) {
+    const server = await bt.device.gatt.connect();
+    bt.char = await btFindWritable(server);
+    if (!bt.char) {
+      bt.device.gatt.disconnect();
+      bt.device = null;
+      throw new Error("NO_CHAR");
+    }
+  }
+  renderPrintSettings();
+}
+
+async function btWrite(text) {
+  const bytes = new TextEncoder().encode(text);
+  const c = bt.char;
+  for (let i = 0; i < bytes.length;) {
+    const part = bytes.slice(i, i + bt.chunk);
+    try {
+      if (c.properties.write) await c.writeValueWithResponse(part);
+      else { await c.writeValueWithoutResponse(part); await new Promise((r) => setTimeout(r, 20)); }
+      i += part.length;
+    } catch (err) {
+      if (bt.chunk > 20) { bt.chunk = 20; continue; } // printer accepts only small packets
+      throw err;
+    }
+  }
+}
+
+function btErrorText(err) {
+  if (err && err.name === "NotFoundError") return "Tidak ada printer yang dipilih.";
+  if (err && err.message === "NO_CHAR") return "Perangkat itu tidak bisa menerima perintah cetak. Pastikan yang dipilih adalah printer Xprinter.";
+  return "Gagal mengirim ke printer. Pastikan printer menyala, Bluetooth HP aktif, dan jaraknya dekat, lalu coba lagi.";
+}
+
+async function printBluetooth(list) {
+  if (bt.busy) { toast("Masih mencetak. Tunggu sebentar."); return; }
+  bt.busy = true;
+  const opsi = { putar: !!printPrefs().putar };
+  let done = 0;
+  try {
+    await btConnect(false);
+    for (const item of list) {
+      await btWrite(Core.tsplLabel(item, opsi));
+      done++;
+      if (list.length > 1) toast(`Mencetak ${done} dari ${list.length} label...`);
+    }
+    toast(list.length === 1 ? `Label ${list[0].kode} dikirim ke printer.` : `${done} label dikirim ke printer.`);
+  } catch (err) {
+    console.error("Cetak Bluetooth gagal", err);
+    bt.char = null;
+    toast((done ? `${done} dari ${list.length} label tercetak. ` : "") + btErrorText(err));
+  } finally {
+    bt.busy = false;
+    renderPrintSettings();
+  }
+}
+
+$("#print-mode").addEventListener("change", (e) => { savePrintPrefs({ mode: e.target.value }); renderPrintSettings(); });
+$("#bt-rotate").addEventListener("change", (e) => savePrintPrefs({ putar: e.target.checked }));
+$("#btn-bt-connect").addEventListener("click", async () => {
+  try { bt.char = null; await btConnect(true); toast(`Tersambung ke ${bt.device.name || "printer"}.`); }
+  catch (err) { console.error("Sambung printer gagal", err); toast(btErrorText(err)); renderPrintSettings(); }
+});
+$("#btn-bt-test").addEventListener("click", () => printBluetooth([{ kode: "TES-001", nama: "TES CETAK LABEL STOK OPNAME 80 X 40 MM", lokasi: "Rak 1" }]));
 
 // ---------- Scanner ----------
 
