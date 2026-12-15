@@ -713,7 +713,7 @@ function printLabels(list) {
   startPrint("sheet");
 }
 
-// Thermal printer labels: one 80 x 40 mm label per page (Xprinter XP-420B).
+// Thermal printer labels: one 80 x 50 mm label per page (Xprinter XP-420B).
 async function printThermal(list) {
   if (!list.length) { toast("Tidak ada barang untuk dibuatkan label."); return; }
   if (list.length > 50 && !(await confirmBox(`Cetak ${list.length} label?`, "Semua label ini akan dikirim ke printer. Persempit dulu dengan pencarian atau filter bila tidak semuanya perlu.", "Cetak"))) return;
@@ -734,7 +734,7 @@ async function printThermal(list) {
 function startPrint(mode) {
   $("#print-area").className = `print-area ${mode}`;
   $("#page-style").textContent = mode === "thermal"
-    ? "@page { size: 80mm 40mm; margin: 0; }"
+    ? "@page { size: 80mm 50mm; margin: 0; }"
     : "@page { size: auto; margin: 8mm; }";
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
   setTimeout(() => window.print(), 50);
@@ -784,6 +784,12 @@ function renderPrintSettings() {
   $("#dialog-hint").hidden = mode !== "dialog";
   $("#bt-status").textContent = btStatusText();
   $("#bt-rotate").checked = !!printPrefs().putar;
+  $("#bt-gap").value = btGap();
+  const bawah = btBagian() === "bawah";
+  $("#bt-slot").textContent = bawah
+    ? "Label berikutnya tercetak di bagian BAWAH stiker yang sedang berjalan."
+    : "Label berikutnya tercetak di bagian ATAS stiker baru.";
+  $("#btn-bt-skip").hidden = !bawah;
 }
 
 async function btFindWritable(server) {
@@ -837,19 +843,29 @@ function btErrorText(err) {
   return "Gagal mengirim ke printer. Pastikan printer menyala, Bluetooth HP aktif, dan jaraknya dekat, lalu coba lagi.";
 }
 
+// Where the next label lands on the 80 x 100 mm sticker: "atas" (top) or "bawah" (bottom).
+function btBagian() { return printPrefs().bagian === "bawah" ? "bawah" : "atas"; }
+function btGap() {
+  const g = Number(printPrefs().gap);
+  return Number.isFinite(g) && g >= 0 && g <= 10 ? g : 2;
+}
+function btOpsi() { return { putar: !!printPrefs().putar, gap: btGap(), bagian: btBagian() }; }
+function btMaju() { savePrintPrefs({ bagian: btBagian() === "atas" ? "bawah" : "atas" }); }
+
 async function printBluetooth(list) {
   if (bt.busy) { toast("Masih mencetak. Tunggu sebentar."); return; }
   bt.busy = true;
-  const opsi = { putar: !!printPrefs().putar };
   let done = 0;
   try {
     await btConnect(false);
     for (const item of list) {
-      await btWrite(Core.tsplLabel(item, opsi));
+      await btWrite(Core.tsplLabel(item, btOpsi()));
+      btMaju();
       done++;
       if (list.length > 1) toast(`Mencetak ${done} dari ${list.length} label...`);
     }
-    toast(list.length === 1 ? `Label ${list[0].kode} dikirim ke printer.` : `${done} label dikirim ke printer.`);
+    toast((list.length === 1 ? `Label ${list[0].kode} dikirim ke printer.` : `${done} label dikirim ke printer.`) +
+      (btBagian() === "bawah" ? " Label berikutnya di bagian bawah stiker ini." : ""));
   } catch (err) {
     console.error("Cetak Bluetooth gagal", err);
     bt.char = null;
@@ -862,6 +878,28 @@ async function printBluetooth(list) {
 
 $("#print-mode").addEventListener("change", (e) => { savePrintPrefs({ mode: e.target.value }); renderPrintSettings(); });
 $("#bt-rotate").addEventListener("change", (e) => savePrintPrefs({ putar: e.target.checked }));
+$("#bt-gap").addEventListener("change", (e) => {
+  const g = Number(String(e.target.value).replace(",", "."));
+  if (Number.isFinite(g) && g >= 0 && g <= 10) savePrintPrefs({ gap: g });
+  renderPrintSettings();
+});
+$("#btn-bt-skip").addEventListener("click", async () => {
+  if (bt.busy) return;
+  bt.busy = true;
+  try {
+    await btConnect(false);
+    await btWrite(Core.tsplLewati({ putar: !!printPrefs().putar, gap: btGap() }));
+    savePrintPrefs({ bagian: "atas" });
+    toast("Sisa stiker dilewati. Label berikutnya di stiker baru.");
+  } catch (err) {
+    console.error("Lewati stiker gagal", err);
+    bt.char = null;
+    toast(btErrorText(err));
+  } finally {
+    bt.busy = false;
+    renderPrintSettings();
+  }
+});
 $("#btn-bt-connect").addEventListener("click", async () => {
   try { bt.char = null; await btConnect(true); toast(`Tersambung ke ${bt.device.name || "printer"}.`); }
   catch (err) { console.error("Sambung printer gagal", err); toast(btErrorText(err)); renderPrintSettings(); }

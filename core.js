@@ -452,22 +452,39 @@
     return lines;
   }
 
-  function tsplLabel(item, opsi) {
-    const o = { lebar: 80, tinggi: 40, gap: 2, putar: false, ...opsi };
-    const x = 24;
-    const out = [
-      `SIZE ${o.lebar} mm,${o.tinggi} mm`,
-      `GAP ${o.gap} mm,0 mm`,
+  // One sticker (80 x 100 mm) holds two labels of 80 x 50 mm. The printer runs in continuous
+  // mode (GAP 0) so each label feeds only half a sticker. The bottom half also feeds past the
+  // gap between stickers, so the next label starts at the top of the next sticker.
+  function tsplPanjang(bagian, gap) {
+    return bagian === "bawah" ? 50 + gap : 50;
+  }
+
+  function tsplKepala(o) {
+    return [
+      `SIZE 80 mm,${tsplPanjang(o.bagian, o.gap)} mm`,
+      "GAP 0 mm,0 mm",
       `DIRECTION ${o.putar ? 0 : 1}`,
       "REFERENCE 0,0",
       "CLS",
-      `TEXT ${x},16,"4",0,2,2,"${tsplAman(item.kode)}"`,
     ];
-    bungkus(item.nama, 37, 3).forEach((line, i) => out.push(`TEXT ${x},${92 + i * 30},"3",0,1,1,"${line}"`));
-    out.push(`BAR ${x},250,${o.lebar * 8 - 2 * x},3`);
-    out.push(`TEXT ${x},264,"3",0,1,1,"${bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]}"`);
+  }
+
+  function tsplLabel(item, opsi) {
+    const o = { bagian: "atas", gap: 2, putar: false, ...opsi };
+    const x = 24;
+    const out = tsplKepala(o);
+    out.push(`TEXT ${x},24,"4",0,2,2,"${tsplAman(item.kode)}"`);
+    bungkus(item.nama, 37, 3).forEach((line, i) => out.push(`TEXT ${x},${112 + i * 32},"3",0,1,1,"${line}"`));
+    out.push(`BAR ${x},312,${80 * 8 - 2 * x},3`);
+    out.push(`TEXT ${x},332,"3",0,1,1,"${bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]}"`);
     out.push("PRINT 1,1", "");
     return out.join("\r\n");
+  }
+
+  // Feeds the empty bottom half, so the next label starts on a fresh sticker.
+  function tsplLewati(opsi) {
+    const o = { gap: 2, putar: false, ...opsi, bagian: "bawah" };
+    return tsplKepala(o).concat("PRINT 1,1", "").join("\r\n");
   }
 
   return {
@@ -477,6 +494,6 @@
     normalisasi, teksCari, cocokKataKunci, filterBarang, cariKode,
     kodeBaru, barangBaru, validasi, parseSeed,
     keBaris, barisDariTabel, rencanaImpor, terapkanImpor,
-    tsplLabel, bungkus,
+    tsplLabel, tsplLewati, bungkus,
   };
 });
