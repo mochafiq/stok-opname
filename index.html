@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Stok Opname</title>
+  <meta name="description" content="Audit dan stock opname barang gudang, bisa dipakai offline di HP dan laptop.">
+  <meta name="theme-color" content="#14322b">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">SO</span>
+      <div>
+        <h1>Stok Opname</h1>
+        <p class="brand-sub" id="save-state">Tersimpan di perangkat ini</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-ghost" id="btn-data"><svg class="ico"><use href="#i-file"/></svg><span>Excel &amp; Data</span></button>
+      <button type="button" class="btn btn-ghost hide-sm" id="btn-add-top"><svg class="ico"><use href="#i-plus"/></svg><span>Barang baru</span></button>
+      <button type="button" class="btn btn-accent" id="btn-scan"><svg class="ico"><use href="#i-scan"/></svg><span>Scan</span></button>
+    </div>
+  </header>
+
+  <section class="toolbar" aria-label="Cari dan filter">
+    <div class="search">
+      <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+      <label for="q" class="sr-only">Cari barang</label>
+      <input id="q" type="search" placeholder="Cari nama, kode, lokasi… contoh: evap innova" autocomplete="off" enterkeyhint="search">
+      <button type="button" class="btn btn-icon" id="btn-filter-toggle" aria-expanded="false" aria-controls="filters">
+        <svg class="ico"><use href="#i-filter"/></svg><span class="sr-only">Filter</span><span class="filter-count" id="filter-count" hidden></span>
+      </button>
+    </div>
+    <div class="filters" id="filters">
+      <label>Lokasi<select id="f-lokasi"><option value="">Semua lokasi</option></select></label>
+      <label>Kategori<select id="f-kategori"><option value="">Semua kategori</option></select></label>
+      <label>Status barang<select id="f-status"><option value="">Semua status</option></select></label>
+      <label>Audit<select id="f-audit">
+        <option value="">Semua</option>
+        <option value="belum">Belum dihitung</option>
+        <option value="cocok">Cocok</option>
+        <option value="selisih">Ada selisih</option>
+        <option value="cek">Perlu dicek</option>
+      </select></label>
+      <button type="button" class="btn btn-link" id="btn-reset-filter">Hapus filter</button>
+    </div>
+  </section>
+
+  <section class="summary" aria-live="polite">
+    <div class="progress-line">
+      <strong id="sum-progress">0 dari 0 sudah dihitung</strong>
+      <span id="sum-percent">0%</span>
+    </div>
+    <div class="progress" role="progressbar" aria-labelledby="sum-progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="sum-bar"></span></div>
+    <dl class="stats">
+      <div><dt>Cocok</dt><dd id="sum-cocok">0</dd></div>
+      <div><dt>Selisih</dt><dd id="sum-selisih">0</dd></div>
+      <div><dt>Nilai selisih</dt><dd id="sum-nilai">Rp 0</dd></div>
+      <div><dt>Perlu dicek</dt><dd id="sum-cek">0</dd></div>
+    </dl>
+  </section>
+
+  <main>
+    <div class="list-head" aria-hidden="true">
+      <span>Barang</span><span class="num">Harga jual</span><span class="num">Sisa stok</span><span class="center">Stok audit (fisik)</span><span class="num">Selisih</span>
+    </div>
+    <p class="result-count" id="result-count"></p>
+    <ul class="list" id="list"></ul>
+    <div class="empty" id="empty" hidden></div>
+    <button type="button" class="btn btn-ghost more" id="btn-more" hidden></button>
+  </main>
+
+  <button type="button" class="fab" id="btn-add"><svg class="ico"><use href="#i-plus"/></svg><span>Barang baru</span></button>
+
+  <!-- Edit / add item -->
+  <dialog id="dlg-item" class="sheet" aria-labelledby="item-title">
+    <form method="dialog" id="item-form" novalidate>
+      <header class="sheet-head">
+        <h2 id="item-title">Edit barang</h2>
+        <button type="button" class="btn btn-icon" data-close><svg class="ico"><use href="#i-close"/></svg><span class="sr-only">Tutup</span></button>
+      </header>
+      <div class="sheet-body">
+        <div class="grid">
+          <label class="span-2">Nama barang<input name="nama" required autocomplete="off"><small class="err" data-err="nama"></small></label>
+          <label>Kode<input name="kode" autocomplete="off" placeholder="Otomatis bila kosong"><small class="err" data-err="kode"></small></label>
+          <label>Barcode
+            <span class="input-row"><input name="barcode" autocomplete="off" inputmode="text"><button type="button" class="btn btn-icon" id="btn-scan-field"><svg class="ico"><use href="#i-scan"/></svg><span class="sr-only">Scan barcode ke kolom ini</span></button></span>
+          </label>
+          <label>Lokasi<input name="lokasi" list="dl-lokasi" required autocomplete="off"><small class="err" data-err="lokasi"></small></label>
+          <label>Kategori<input name="kategori" list="dl-kategori" autocomplete="off"></label>
+          <label>Tanggal barang masuk<input name="tanggalMasuk" type="date"><small class="err" data-err="tanggalMasuk"></small></label>
+          <label>Status barang<select name="status"></select></label>
+          <label>Harga beli (Rp)<input name="hargaBeli" inputmode="numeric" autocomplete="off"><small class="err" data-err="hargaBeli"></small></label>
+          <label>Harga jual (Rp)<input name="hargaJual" inputmode="numeric" autocomplete="off"><small class="err" data-err="hargaJual"></small></label>
+          <label>Sisa stok (sistem)<input name="stokSistem" inputmode="numeric" autocomplete="off"><small class="err" data-err="stokSistem"></small></label>
+          <label>Stok audit (fisik)<input name="stokAudit" inputmode="numeric" autocomplete="off" placeholder="Kosong = belum dihitung"><small class="err" data-err="stokAudit"></small></label>
+          <label class="span-2">Catatan<textarea name="catatan" rows="2"></textarea></label>
+          <label class="check span-2"><input type="checkbox" name="perluDicek"> Tandai perlu dicek</label>
+        </div>
+        <p class="meta" id="item-meta"></p>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" class="btn btn-danger-ghost" id="btn-delete">Hapus</button>
+        <button type="button" class="btn btn-ghost" id="btn-label-one">Label QR</button>
+        <span class="grow"></span>
+        <button type="button" class="btn btn-ghost" data-close>Batal</button>
+        <button type="submit" class="btn btn-accent" id="btn-save">Simpan</button>
+      </footer>
+    </form>
+  </dialog>
+  <datalist id="dl-lokasi"></datalist>
+  <datalist id="dl-kategori"></datalist>
+
+  <!-- Excel & data -->
+  <dialog id="dlg-data" class="sheet" aria-labelledby="data-title">
+    <header class="sheet-head">
+      <h2 id="data-title">Excel &amp; Data</h2>
+      <button type="button" class="btn btn-icon" data-close><svg class="ico"><use href="#i-close"/></svg><span class="sr-only">Tutup</span></button>
+    </header>
+    <div class="sheet-body">
+      <h3>Export ke Excel</h3>
+      <div class="stack">
+        <button type="button" class="btn btn-ghost wide" id="btn-export-all">Semua barang <small id="exp-all-n"></small></button>
+        <button type="button" class="btn btn-ghost wide" id="btn-export-filter">Hasil pencarian &amp; filter sekarang <small id="exp-filter-n"></small></button>
+        <button type="button" class="btn btn-ghost wide" id="btn-export-selisih">Laporan selisih audit <small id="exp-selisih-n"></small></button>
+      </div>
+      <h3>Import dari Excel</h3>
+      <p class="hint">Baris dengan Kode atau Barcode yang sudah ada akan memperbarui barang itu. Baris lain ditambahkan sebagai barang baru. Anda bisa melihat ringkasannya dulu sebelum disimpan.</p>
+      <div class="stack">
+        <label class="btn btn-accent wide file-btn">Pilih file Excel (.xlsx, .xls, .csv)<input type="file" id="file-import" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"></label>
+        <button type="button" class="btn btn-ghost wide" id="btn-template">Download template kosong</button>
+      </div>
+      <h3>Label QR</h3>
+      <p class="hint">Cetak label berisi QR kode barang untuk ditempel di rak atau kemasan, supaya barang bisa di-scan.</p>
+      <div class="stack">
+        <button type="button" class="btn btn-ghost wide" id="btn-label-filter">Cetak label untuk hasil filter <small id="lbl-filter-n"></small></button>
+      </div>
+      <h3>Periode audit</h3>
+      <div class="stack">
+        <button type="button" class="btn btn-ghost wide" id="btn-apply-audit">Jadikan stok audit sebagai sisa stok</button>
+        <button type="button" class="btn btn-danger-ghost wide" id="btn-clear-audit">Kosongkan semua stok audit</button>
+      </div>
+      <h3>Penyimpanan</h3>
+      <p class="hint" id="storage-info"></p>
+    </div>
+  </dialog>
+
+  <!-- Import preview -->
+  <dialog id="dlg-import" class="sheet" aria-labelledby="import-title">
+    <header class="sheet-head">
+      <h2 id="import-title">Periksa import</h2>
+      <button type="button" class="btn btn-icon" data-close><svg class="ico"><use href="#i-close"/></svg><span class="sr-only">Tutup</span></button>
+    </header>
+    <div class="sheet-body" id="import-body"></div>
+    <footer class="sheet-foot">
+      <span class="grow"></span>
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="button" class="btn btn-accent" id="btn-import-apply">Simpan perubahan</button>
+    </footer>
+  </dialog>
+
+  <!-- Scanner -->
+  <dialog id="dlg-scan" class="sheet" aria-labelledby="scan-title">
+    <header class="sheet-head">
+      <h2 id="scan-title">Scan barcode / QR</h2>
+      <button type="button" class="btn btn-icon" data-close><svg class="ico"><use href="#i-close"/></svg><span class="sr-only">Tutup</span></button>
+    </header>
+    <div class="sheet-body">
+      <div id="scanner" class="scanner"></div>
+      <p class="scan-msg" id="scan-msg" role="status">Arahkan kamera ke barcode atau QR.</p>
+      <label class="check" id="scan-count-wrap"><input type="checkbox" id="scan-count"> Mode hitung: tiap scan menambah 1 ke stok audit</label>
+      <form id="scan-manual" class="input-row">
+        <label for="scan-code" class="sr-only">Ketik kode atau barcode</label>
+        <input id="scan-code" placeholder="Atau ketik kode / barcode" autocomplete="off">
+        <button type="submit" class="btn btn-ghost">Cari</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Confirm -->
+  <dialog id="dlg-confirm" class="sheet small" aria-labelledby="confirm-title">
+    <div class="sheet-body">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+    </div>
+    <footer class="sheet-foot">
+      <span class="grow"></span>
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="button" class="btn btn-accent" id="btn-confirm-ok">Ya</button>
+    </footer>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button type="button" class="btn btn-link" id="toast-action" hidden></button></div>
+
+  <div id="print-area" class="print-area" aria-hidden="true"></div>
+
+  <script src="vendor/xlsx.full.min.js" defer></script>
+  <script src="vendor/html5-qrcode.min.js" defer></script>
+  <script src="vendor/qrcode.js" defer></script>
+  <script src="core.js" defer></script>
+  <script src="seed.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

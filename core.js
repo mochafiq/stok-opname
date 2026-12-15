@@ -1,0 +1,434 @@
+// Pure logic shared by the browser app and the Node tests: no DOM, no storage.
+(function (root, factory) {
+  const core = factory();
+  if (typeof module === "object" && module.exports) module.exports = core;
+  else root.Core = core;
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const LOKASI = ["Lemari Kaca", "Lemari Besi", "Rak 1", "Rak 2", "Rak 3", "Rak 4"];
+  const LOKASI_PREFIX = {
+    "Lemari Kaca": "LK", "Lemari Besi": "LB",
+    "Rak 1": "R1", "Rak 2": "R2", "Rak 3": "R3", "Rak 4": "R4",
+  };
+  const STATUS_BARANG = ["Baru", "Bekas", "Rusak", "Tidak Aktif"];
+
+  // Order matters: the first matching rule wins ("MOTOR FAN" before "FAN"-like words).
+  const KATEGORI_RULES = [
+    ["Evaporator", /\bEVAP/],
+    ["Kondensor", /\b(KONDENSOR|CONDENSOR)\b/],
+    ["Kompresor", /\b(KOMP?R?ESS?OR|COMP?R?ESS?OR|KOMPESSOR|COMRESSOR)\b/],
+    ["Magnetic Clutch (MGC)", /\bMGC\b/],
+    ["Selang", /\b(SELANG|KARET SELANG)\b/],
+    ["Filter & Dryer", /\b(FILTER|DRYER|DRIER)\b/],
+    ["Expansi & Klep", /\b(EXPANSI|KLEP)\b/],
+    ["Motor Blower & Fan", /\b(BLOWER|MOTOR FAN|DINAMO|EXTRAFAN)\b/],
+    ["Motor Servo", /\b(SERVO|BLEND ACTUATOR)\b/],
+    ["Kelistrikan", /\b(RELAY|THERMISTOR|TERMISTOR|THERMOSTAT|RESISTOR|FUSE|SKRING|KABEL|SWITCH|LPS|AMPLI)\b/],
+    ["Oli, Freon & Cairan", /\b(OLI|FREON|PAG|CLEANER|COOLANT|FLUID|FLUSH|SPRAY|CAIRAN|FOGGING|FOAMING|DISINFEKTAN|CONDITIONER|STP|ANTI RAT|PENERATING|OBAT)\b/],
+    ["Seal & Fitting", /\b(SEAL|ORING|PITING|MANGKOK|NEPEL|JOIN|TUTUP|PENTIL|BEARING|SAMBUNGAN)\b/],
+    ["Alat & Mesin", /\b(MESIN|IMPACK|IMPACT|MANIFOLD|TOOL|TOOLBOX|KUNCI|CAMERA|CEK|SEMPROTAN|GUN|COUPLER|KOPLER|BORESCOPE|METERAN|ADAPTOR|TRAKEL|GENERATOR|INDESCOPY|SCREN)\b/],
+  ];
+
+  function kategoriDari(nama) {
+    const upper = String(nama || "").toUpperCase();
+    for (const [kategori, pattern] of KATEGORI_RULES) if (pattern.test(upper)) return kategori;
+    return "Lainnya";
+  }
+
+  function statusDari(nama) {
+    const upper = String(nama || "").toUpperCase();
+    if (/\bBEKAS\b/.test(upper)) return "Bekas";
+    if (/\(RUSAK\)|\bBAUT RUSAK\b/.test(upper)) return "Rusak";
+    return "Baru";
+  }
+
+  function newId() {
+    return "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  // ---------- Numbers, dates ----------
+
+  // Accepts 450000, "450000", "Rp 450.000", "450.000,50", "1,250" (Excel-ish). Empty -> null.
+  function parseAngka(value) {
+    if (value === null || value === undefined) return null;
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    let s = String(value).trim().replace(/^rp\.?\s*/i, "").replace(/\s/g, "");
+    if (s === "" || s === "-") return null;
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+    else if (/^-?\d+,\d+$/.test(s)) s = s.replace(",", ".");
+    else if (/^-?\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, "");
+    const n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function pad2(n) { return String(n).padStart(2, "0"); }
+
+  // Returns "YYYY-MM-DD", "" for empty, or null when the value cannot be read as a date.
+  function parseTanggal(value) {
+    if (value === null || value === undefined || value === "") return "";
+    if (value instanceof Date && !isNaN(value)) {
+      return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())}`;
+    }
+    if (typeof value === "number") {
+      // Excel serial date (days since 1899-12-30).
+      const d = new Date(Math.round((value - 25569) * 86400000));
+      return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+    }
+    const s = String(value).trim();
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return validTanggal(+m[1], +m[2], +m[3]);
+    m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
+    if (m) {
+      const year = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+      return validTanggal(year, +m[2], +m[1]);
+    }
+    return null;
+  }
+
+  function validTanggal(y, mo, d) {
+    const date = new Date(Date.UTC(y, mo - 1, d));
+    if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+    return `${y}-${pad2(mo)}-${pad2(d)}`;
+  }
+
+  function formatRupiah(n) {
+    if (n === null || n === undefined || n === "" || isNaN(n)) return "-";
+    const sign = n < 0 ? "-" : "";
+    return sign + "Rp " + Math.abs(Math.round(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+
+  // ---------- Audit ----------
+
+  function selisih(item) {
+    if (item.stokAudit === null || item.stokAudit === undefined || item.stokAudit === "") return null;
+    return Number(item.stokAudit) - Number(item.stokSistem || 0);
+  }
+
+  function statusAudit(item) {
+    const s = selisih(item);
+    if (s === null) return "belum";
+    return s === 0 ? "cocok" : "selisih";
+  }
+
+  // Valued at purchase price when known, otherwise at selling price.
+  function hargaPokok(item) {
+    return item.hargaBeli > 0 ? item.hargaBeli : (item.hargaJual || 0);
+  }
+
+  function nilaiSelisih(item) {
+    const s = selisih(item);
+    return s === null ? null : s * hargaPokok(item);
+  }
+
+  function ringkasan(items) {
+    const r = { total: items.length, diaudit: 0, cocok: 0, selisih: 0, perluDicek: 0, nilaiSelisih: 0, nilaiStok: 0 };
+    for (const item of items) {
+      const st = statusAudit(item);
+      if (st !== "belum") r.diaudit++;
+      if (st === "cocok") r.cocok++;
+      if (st === "selisih") { r.selisih++; r.nilaiSelisih += nilaiSelisih(item); }
+      if (item.perluDicek) r.perluDicek++;
+      r.nilaiStok += (item.stokSistem || 0) * hargaPokok(item);
+    }
+    return r;
+  }
+
+  // ---------- Search ----------
+
+  function normalisasi(s) {
+    return String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9./,+-]+/g, " ").trim();
+  }
+
+  function teksCari(item) {
+    return normalisasi([item.nama, item.kode, item.barcode, item.kategori, item.lokasi, item.status, item.catatan].join(" "));
+  }
+
+  // Every word of the query must appear somewhere in the item ("evap innova" finds "EVAPORATOR INNOVA ...").
+  function cocokKataKunci(item, query) {
+    const words = normalisasi(query).split(" ").filter(Boolean);
+    if (!words.length) return true;
+    const hay = item._cari || teksCari(item);
+    return words.every((w) => hay.includes(w));
+  }
+
+  function filterBarang(items, f) {
+    f = f || {};
+    return items.filter((item) =>
+      (!f.lokasi || item.lokasi === f.lokasi) &&
+      (!f.kategori || item.kategori === f.kategori) &&
+      (!f.status || item.status === f.status) &&
+      (!f.audit || (f.audit === "cek" ? item.perluDicek : statusAudit(item) === f.audit)) &&
+      cocokKataKunci(item, f.q)
+    );
+  }
+
+  function cariKode(items, code) {
+    const c = String(code || "").trim().toLowerCase();
+    if (!c) return null;
+    return items.find((i) => String(i.kode).toLowerCase() === c || (i.barcode && String(i.barcode).toLowerCase() === c)) || null;
+  }
+
+  // ---------- Codes ----------
+
+  function prefixLokasi(lokasi) {
+    if (LOKASI_PREFIX[lokasi]) return LOKASI_PREFIX[lokasi];
+    const letters = String(lokasi || "BRG").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    return (letters.slice(0, 3) || "BRG");
+  }
+
+  function kodeBaru(lokasi, items) {
+    const prefix = prefixLokasi(lokasi);
+    const re = new RegExp("^" + prefix + "-(\\d+)$");
+    let max = 0;
+    for (const i of items) {
+      const m = String(i.kode || "").match(re);
+      if (m) max = Math.max(max, +m[1]);
+    }
+    return `${prefix}-${String(max + 1).padStart(3, "0")}`;
+  }
+
+  // ---------- Item shape ----------
+
+  function barangBaru(fields, items) {
+    const nama = String(fields.nama || "").trim();
+    const lokasi = String(fields.lokasi || LOKASI[0]).trim();
+    return {
+      id: newId(),
+      kode: fields.kode ? String(fields.kode).trim() : kodeBaru(lokasi, items || []),
+      barcode: fields.barcode ? String(fields.barcode).trim() : "",
+      nama,
+      kategori: fields.kategori || kategoriDari(nama),
+      lokasi,
+      tanggalMasuk: fields.tanggalMasuk || "",
+      status: fields.status || statusDari(nama),
+      hargaBeli: numOrZero(fields.hargaBeli),
+      hargaJual: numOrZero(fields.hargaJual),
+      stokSistem: numOrZero(fields.stokSistem),
+      stokAudit: fields.stokAudit === undefined || fields.stokAudit === "" ? null : fields.stokAudit,
+      catatan: fields.catatan || "",
+      perluDicek: !!fields.perluDicek,
+      diubah: fields.diubah || new Date().toISOString(),
+    };
+  }
+
+  function numOrZero(v) { return typeof v === "number" && Number.isFinite(v) ? v : 0; }
+
+  // Field-level validation used by both the edit form and the Excel import.
+  function validasi(fields) {
+    const errors = {};
+    if (!String(fields.nama || "").trim()) errors.nama = "Nama barang wajib diisi.";
+    if (!String(fields.lokasi || "").trim()) errors.lokasi = "Lokasi wajib diisi.";
+    for (const [key, label] of [["hargaBeli", "Harga beli"], ["hargaJual", "Harga jual"], ["stokSistem", "Sisa stok"], ["stokAudit", "Stok audit"]]) {
+      const v = fields[key];
+      if (v === null || v === undefined || v === "") continue;
+      if (typeof v !== "number" || isNaN(v)) errors[key] = `${label} harus berupa angka.`;
+      else if (v < 0) errors[key] = `${label} tidak boleh negatif.`;
+    }
+    if (fields.tanggalMasuk === null) errors.tanggalMasuk = "Tanggal tidak terbaca. Pakai format 31/12/2026.";
+    if (fields.status && !STATUS_BARANG.includes(fields.status)) {
+      errors.status = `Status harus salah satu dari: ${STATUS_BARANG.join(", ")}.`;
+    }
+    return errors;
+  }
+
+  // ---------- Seed ----------
+
+  function parseSeed(text) {
+    const items = [];
+    let lokasi = null;
+    for (const raw of String(text).split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      if (line.startsWith("@")) { lokasi = line.slice(1).trim(); continue; }
+      if (!lokasi) throw new Error(`Baris sebelum lokasi pertama: ${line}`);
+      const [nama, harga, stok, catatan, flag] = line.split("|").map((s) => (s === undefined ? "" : s.trim()));
+      const hargaJual = harga ? parseAngka(harga) : 0;
+      const stokSistem = stok ? parseAngka(stok) : 0;
+      if (isNaN(hargaJual) || isNaN(stokSistem)) throw new Error(`Angka tidak terbaca: ${line}`);
+      items.push(barangBaru({
+        nama, lokasi, hargaJual, stokSistem,
+        catatan: catatan || "",
+        perluDicek: flag === "!",
+        diubah: "2026-12-15T00:00:00.000Z",
+      }, items));
+    }
+    return items;
+  }
+
+  // ---------- Excel rows ----------
+
+  const KOLOM = [
+    ["kode", "Kode"],
+    ["barcode", "Barcode"],
+    ["nama", "Nama Barang"],
+    ["kategori", "Kategori"],
+    ["lokasi", "Lokasi"],
+    ["tanggalMasuk", "Tanggal Masuk"],
+    ["status", "Status Barang"],
+    ["hargaBeli", "Harga Beli"],
+    ["hargaJual", "Harga Jual"],
+    ["stokSistem", "Sisa Stok"],
+    ["stokAudit", "Stok Audit"],
+    ["selisih", "Selisih"],
+    ["nilaiSelisih", "Nilai Selisih"],
+    ["catatan", "Catatan"],
+    ["perluDicek", "Perlu Dicek"],
+    ["diubah", "Terakhir Diubah"],
+  ];
+  const KOLOM_HITUNG = new Set(["selisih", "nilaiSelisih", "diubah"]);
+
+  // Header aliases so older sheets (like the printed "Harga Satuan" / "Sisa Stok" layout) import too.
+  const ALIAS = {
+    "kode": "kode", "kode barang": "kode", "sku": "kode",
+    "barcode": "barcode", "qr": "barcode",
+    "nama": "nama", "nama barang": "nama", "nama-nama item barang": "nama", "item": "nama",
+    "kategori": "kategori",
+    "lokasi": "lokasi", "rak": "lokasi",
+    "tanggal masuk": "tanggalMasuk", "tgl masuk": "tanggalMasuk", "tanggal barang masuk": "tanggalMasuk",
+    "status": "status", "status barang": "status",
+    "harga beli": "hargaBeli",
+    "harga jual": "hargaJual", "harga satuan": "hargaJual", "harga": "hargaJual",
+    "sisa stok": "stokSistem", "stok": "stokSistem", "stok sistem": "stokSistem",
+    "stok audit": "stokAudit", "stok fisik": "stokAudit",
+    "catatan": "catatan", "keterangan": "catatan",
+    "perlu dicek": "perluDicek",
+  };
+
+  function keBaris(item) {
+    const row = {};
+    for (const [key, header] of KOLOM) {
+      if (key === "selisih") row[header] = selisih(item) ?? "";
+      else if (key === "nilaiSelisih") row[header] = nilaiSelisih(item) ?? "";
+      else if (key === "perluDicek") row[header] = item.perluDicek ? "Ya" : "";
+      else if (key === "stokAudit") row[header] = item.stokAudit ?? "";
+      else row[header] = item[key] ?? "";
+    }
+    return row;
+  }
+
+  function headerKey(header) {
+    return ALIAS[String(header).trim().toLowerCase().replace(/\s+/g, " ")] || null;
+  }
+
+  function teks(v) { return v === null || v === undefined ? "" : String(v).trim(); }
+
+  // Sheets often have a title above the header ("LEMARI KACA OKTOBER"). Find the first row
+  // that names the item column, and turn the rows below it into objects keyed by header.
+  // Returns null when no header is found.
+  function barisDariTabel(aoa) {
+    const limit = Math.min(aoa.length, 15);
+    for (let r = 0; r < limit; r++) {
+      const header = (aoa[r] || []).map(teks);
+      if (!header.some((h) => headerKey(h) === "nama")) continue;
+      const rows = [];
+      for (let i = r + 1; i < aoa.length; i++) {
+        const row = {};
+        header.forEach((h, c) => { if (h) row[h] = aoa[i][c] === undefined ? "" : aoa[i][c]; });
+        rows.push(row);
+      }
+      return { barisHeader: r + 1, rows };
+    }
+    return null;
+  }
+
+  // Turns spreadsheet rows (objects keyed by header) into a reviewable import plan.
+  // Nothing is changed here; terapkanImpor() applies the plan.
+  function rencanaImpor(rows, items, barisHeader) {
+    const headerRow = barisHeader || 1;
+    const plan = { baru: [], ubah: [], sama: 0, error: [] };
+    const byKode = new Map(items.map((i) => [String(i.kode).toLowerCase(), i]));
+    const byBarcode = new Map(items.filter((i) => i.barcode).map((i) => [String(i.barcode).toLowerCase(), i]));
+    const pending = [...items];
+
+    rows.forEach((row, index) => {
+      const nomorBaris = headerRow + 1 + index;
+      const f = {};
+      const present = new Set();
+      for (const [header, value] of Object.entries(row)) {
+        const key = headerKey(header);
+        if (!key || KOLOM_HITUNG.has(key)) continue;
+        present.add(key);
+        f[key] = value;
+      }
+      if (Object.values(f).every((v) => teks(v) === "")) return; // blank row
+
+      const fields = {};
+      if (present.has("kode")) fields.kode = teks(f.kode);
+      if (present.has("barcode")) fields.barcode = teks(f.barcode);
+      if (present.has("nama")) fields.nama = teks(f.nama);
+      if (present.has("kategori")) fields.kategori = teks(f.kategori);
+      if (present.has("lokasi")) fields.lokasi = teks(f.lokasi);
+      if (present.has("tanggalMasuk")) fields.tanggalMasuk = parseTanggal(f.tanggalMasuk);
+      if (present.has("status")) fields.status = cocokStatus(teks(f.status));
+      for (const key of ["hargaBeli", "hargaJual", "stokSistem", "stokAudit"]) {
+        if (present.has(key)) fields[key] = parseAngka(f[key]);
+      }
+      if (present.has("catatan")) fields.catatan = teks(f.catatan);
+      if (present.has("perluDicek")) fields.perluDicek = /^(ya|y|yes|true|1|x)$/i.test(teks(f.perluDicek));
+
+      const existing = (fields.kode && byKode.get(fields.kode.toLowerCase())) ||
+        (fields.barcode && byBarcode.get(fields.barcode.toLowerCase())) || null;
+
+      const merged = existing ? { ...existing, ...dropUndefined(fields) } : fields;
+      if (merged.status === "") merged.status = existing ? existing.status : undefined;
+      if (merged.kategori === "") merged.kategori = kategoriDari(merged.nama);
+      const errors = validasi(merged);
+      if (Object.keys(errors).length) {
+        plan.error.push({ baris: nomorBaris, nama: merged.nama || fields.kode || "", pesan: Object.values(errors).join(" ") });
+        return;
+      }
+      for (const key of ["hargaBeli", "hargaJual", "stokSistem"]) if (merged[key] === null) merged[key] = 0;
+
+      if (existing) {
+        const changed = KOLOM.some(([key]) => !KOLOM_HITUNG.has(key) && !sama(existing[key], merged[key]));
+        if (changed) plan.ubah.push({ id: existing.id, sebelum: existing, sesudah: merged });
+        else plan.sama++;
+      } else {
+        const item = barangBaru(merged, pending);
+        pending.push(item);
+        byKode.set(item.kode.toLowerCase(), item);
+        if (item.barcode) byBarcode.set(item.barcode.toLowerCase(), item);
+        plan.baru.push(item);
+      }
+    });
+    return plan;
+  }
+
+  function cocokStatus(s) {
+    if (!s) return "";
+    const hit = STATUS_BARANG.find((x) => x.toLowerCase() === s.toLowerCase());
+    return hit || s;
+  }
+
+  function dropUndefined(o) {
+    const out = {};
+    for (const [k, v] of Object.entries(o)) if (v !== undefined) out[k] = v;
+    return out;
+  }
+
+  function sama(a, b) {
+    const ea = a === null || a === undefined ? "" : a;
+    const eb = b === null || b === undefined ? "" : b;
+    return String(ea) === String(eb);
+  }
+
+  function terapkanImpor(items, plan, now) {
+    const stamp = now || new Date().toISOString();
+    const updates = new Map(plan.ubah.map((u) => [u.id, u.sesudah]));
+    const out = items.map((i) => {
+      const next = updates.get(i.id);
+      return next ? { ...i, ...next, id: i.id, diubah: stamp } : i;
+    });
+    return out.concat(plan.baru.map((i) => ({ ...i, diubah: stamp })));
+  }
+
+  return {
+    LOKASI, STATUS_BARANG, KOLOM,
+    kategoriDari, statusDari, parseAngka, parseTanggal, formatRupiah,
+    selisih, statusAudit, nilaiSelisih, hargaPokok, ringkasan,
+    normalisasi, teksCari, cocokKataKunci, filterBarang, cariKode,
+    kodeBaru, barangBaru, validasi, parseSeed,
+    keBaris, barisDariTabel, rencanaImpor, terapkanImpor,
+  };
+});
