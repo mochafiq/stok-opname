@@ -469,14 +469,28 @@
     ];
   }
 
+  // Built-in TSPL fonts are fixed width. Some Xprinter firmware prints no glyph for "-",
+  // so hyphens are drawn as short bars at the place the character would be.
+  const FONT = { "3": [16, 24], "4": [24, 32] };
+  function tsplTeks(x, y, font, mul, text) {
+    const [w, h] = FONT[font];
+    const cw = w * mul, ch = h * mul;
+    const out = [`TEXT ${x},${y},"${font}",0,${mul},${mul},"${text.replace(/-/g, " ")}"`];
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] !== "-") continue;
+      out.push(`BAR ${x + i * cw + Math.round(cw * 0.2)},${y + Math.round(ch * 0.45)},${Math.round(cw * 0.6)},${Math.max(3, Math.round(ch * 0.09))}`);
+    }
+    return out;
+  }
+
   function tsplLabel(item, opsi) {
     const o = { bagian: "atas", gap: 2, putar: false, ...opsi };
     const x = 24;
     const out = tsplKepala(o);
-    out.push(`TEXT ${x},24,"4",0,2,2,"${tsplAman(item.kode)}"`);
-    bungkus(item.nama, 37, 3).forEach((line, i) => out.push(`TEXT ${x},${112 + i * 32},"3",0,1,1,"${line}"`));
+    out.push(...tsplTeks(x, 24, "4", 2, tsplAman(item.kode)));
+    bungkus(item.nama, 37, 3).forEach((line, i) => out.push(...tsplTeks(x, 112 + i * 32, "3", 1, line)));
     out.push(`BAR ${x},312,${80 * 8 - 2 * x},3`);
-    out.push(`TEXT ${x},332,"3",0,1,1,"${bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]}"`);
+    out.push(...tsplTeks(x, 332, "3", 1, bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]));
     out.push("PRINT 1,1", "");
     return out.join("\r\n");
   }
