@@ -199,8 +199,11 @@ function rowEl(item) {
 
   const bottom = document.createElement("div");
   bottom.className = "row-bottom";
+  const print = iconButton("i-print", `Cetak label ${item.nama}`, "print");
+  print.className = "row-print";
+  print.title = "Cetak label barang ini";
   bottom.append(stepper, diff);
-  li.append(main, figures, bottom);
+  li.append(main, figures, print, bottom);
   return li;
 }
 
@@ -259,6 +262,7 @@ el.list.addEventListener("click", (e) => {
   if (act === "plus") setAudit(id, (item.stokAudit ?? 0) + 1);
   if (act === "minus") setAudit(id, Math.max(0, (item.stokAudit ?? 1) - 1));
   if (act === "same") setAudit(id, item.stokSistem);
+  if (act === "print") printThermal([item]);
   if (act !== "edit") el.list.querySelector(`[data-id="${id}"] [data-act="${act}"]`)?.focus();
 });
 
