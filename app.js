@@ -976,5 +976,19 @@ if (navigator.storage?.persist) {
   navigator.storage.persist().catch((err) => console.error("Permintaan penyimpanan permanen gagal", err));
 }
 if ("serviceWorker" in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register("sw.js").catch((err) => console.error("Service worker gagal didaftarkan", err));
+  // When a new version is installed, reload once so the phone shows it right away.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloading) return;
+    if (document.querySelector("dialog[open]")) { // don't lose a form that is being filled in
+      toast("Versi baru aplikasi siap.", "Muat ulang", () => location.reload());
+      return;
+    }
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+  }).catch((err) => console.error("Service worker gagal didaftarkan", err));
 }
