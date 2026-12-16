@@ -217,6 +217,31 @@
   </dialog>
 
   <!-- Confirm -->
+  <dialog id="dlg-print" class="sheet small" aria-labelledby="print-title">
+    <div class="sheet-body stack">
+      <h2 id="print-title">Cetak label</h2>
+      <p class="hint" id="print-item"></p>
+      <button type="button" class="btn btn-accent wide" id="btn-print-one">Cetak 1 label</button>
+      <h3>Cetak banyak</h3>
+      <div class="stepper">
+        <button type="button" id="print-minus" aria-label="Kurangi jumlah">&minus;</button>
+        <input type="number" id="print-qty" inputmode="numeric" min="1" max="500" aria-label="Jumlah label">
+        <button type="button" id="print-plus" aria-label="Tambah jumlah">+</button>
+      </div>
+      <div class="chips" id="print-presets">
+        <button type="button" class="btn btn-ghost" data-qty="5">5</button>
+        <button type="button" class="btn btn-ghost" data-qty="10">10</button>
+        <button type="button" class="btn btn-ghost" data-qty="20">20</button>
+        <button type="button" class="btn btn-ghost" data-qty="50">50</button>
+      </div>
+      <button type="button" class="btn btn-ghost wide" id="btn-print-many"></button>
+    </div>
+    <footer class="sheet-foot">
+      <span class="grow"></span>
+      <button type="button" class="btn btn-ghost" data-close>Tutup</button>
+    </footer>
+  </dialog>
+
   <dialog id="dlg-confirm" class="sheet small" aria-labelledby="confirm-title">
     <div class="sheet-body">
       <h2 id="confirm-title"></h2>

@@ -12,7 +12,7 @@ const el = {
   filters: $("#filters"), filterToggle: $("#btn-filter-toggle"), filterCount: $("#filter-count"),
   saveState: $("#save-state"),
   dlgItem: $("#dlg-item"), form: $("#item-form"),
-  dlgData: $("#dlg-data"), dlgImport: $("#dlg-import"), dlgScan: $("#dlg-scan"), dlgConfirm: $("#dlg-confirm"),
+  dlgData: $("#dlg-data"), dlgImport: $("#dlg-import"), dlgScan: $("#dlg-scan"), dlgConfirm: $("#dlg-confirm"), dlgPrint: $("#dlg-print"),
   toast: $("#toast"), toastText: $("#toast-text"), toastAction: $("#toast-action"),
 };
 
@@ -262,7 +262,7 @@ el.list.addEventListener("click", (e) => {
   if (act === "plus") setAudit(id, (item.stokAudit ?? 0) + 1);
   if (act === "minus") setAudit(id, Math.max(0, (item.stokAudit ?? 1) - 1));
   if (act === "same") setAudit(id, item.stokSistem);
-  if (act === "print") printThermal([item]);
+  if (act === "print") openPrint(item);
   if (act !== "edit") el.list.querySelector(`[data-id="${id}"] [data-act="${act}"]`)?.focus();
 });
 
@@ -417,7 +417,46 @@ $("#btn-delete").addEventListener("click", async () => {
 
 $("#btn-label-one").addEventListener("click", () => {
   const item = items.find((i) => i.id === editingId);
-  if (item) printThermal([item]);
+  if (item) openPrint(item);
+});
+
+// ---------- Print one item: 1 label or many copies ----------
+
+let printing = null;
+const QTY_MAX = 500;
+function printQty() {
+  const n = Math.round(Number($("#print-qty").value));
+  return Number.isFinite(n) ? Math.min(QTY_MAX, Math.max(1, n)) : 1;
+}
+function setPrintQty(n) {
+  $("#print-qty").value = Math.min(QTY_MAX, Math.max(1, n));
+  $("#btn-print-many").textContent = `Cetak ${printQty()} label`;
+}
+function openPrint(item) {
+  printing = item;
+  $("#print-item").textContent = `${item.kode} - ${item.nama}`;
+  setPrintQty(Number(printPrefs().jumlah) || 10);
+  el.dlgPrint.showModal();
+}
+async function printCopies(n) {
+  const item = printing;
+  if (!item) return;
+  el.dlgPrint.close();
+  await printThermal(Array.from({ length: n }, () => item));
+}
+$("#btn-print-one").addEventListener("click", () => printCopies(1));
+$("#btn-print-many").addEventListener("click", () => {
+  const n = printQty();
+  savePrintPrefs({ jumlah: n });
+  printCopies(n);
+});
+$("#print-minus").addEventListener("click", () => setPrintQty(printQty() - 1));
+$("#print-plus").addEventListener("click", () => setPrintQty(printQty() + 1));
+$("#print-qty").addEventListener("input", () => { $("#btn-print-many").textContent = `Cetak ${printQty()} label`; });
+$("#print-qty").addEventListener("change", () => setPrintQty(printQty()));
+$("#print-presets").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-qty]");
+  if (b) setPrintQty(Number(b.dataset.qty));
 });
 
 $("#btn-scan-field").addEventListener("click", () => openScanner("field"));
@@ -716,7 +755,10 @@ function printLabels(list) {
 // Thermal printer labels: one 80 x 50 mm label per page (Xprinter XP-420B).
 async function printThermal(list) {
   if (!list.length) { toast("Tidak ada barang untuk dibuatkan label."); return; }
-  if (list.length > 50 && !(await confirmBox(`Cetak ${list.length} label?`, "Semua label ini akan dikirim ke printer. Persempit dulu dengan pencarian atau filter bila tidak semuanya perlu.", "Cetak"))) return;
+  const sama = list.every((i) => i === list[0]);
+  if (list.length > 50 && !(await confirmBox(`Cetak ${list.length} label?`, sama
+    ? `Label ${list[0].kode} akan dicetak ${list.length} kali.`
+    : "Semua label ini akan dikirim ke printer. Persempit dulu dengan pencarian atau filter bila tidak semuanya perlu.", "Cetak"))) return;
   if (printMode() === "bt") { await printBluetooth(list); return; }
   const area = $("#print-area");
   area.replaceChildren(...list.map((item) => {
