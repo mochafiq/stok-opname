@@ -777,12 +777,35 @@ async function printThermal(list) {
     label.className = "tlabel";
     const name = document.createElement("div");
     const len = (item.nama || "").length;
-    name.className = "t-nama" + (len > 220 ? " sangat-panjang" : len > 110 ? " panjang" : "");
+    name.className = "t-nama" + (len > 160 ? " sangat-panjang" : len > 80 ? " panjang" : "");
     name.textContent = item.nama;
-    label.append(span(item.kode, "t-kode"), span(`Lokasi: ${item.lokasi || "-"}`, "t-lokasi"), name);
+    const kiri = document.createElement("div");
+    kiri.className = "t-kiri";
+    kiri.append(span(item.kode, "t-kode" + ((item.kode || "").length > 8 ? " panjang" : "")), span(`Lokasi: ${item.lokasi || "-"}`, "t-lokasi"));
+    const bars = barcodeImg(item.kode);
+    if (bars) kiri.append(bars);
+    const qr = document.createElement("div");
+    qr.className = "t-qr"; // left empty: room for a QR code later
+    const atas = document.createElement("div");
+    atas.className = "t-atas";
+    atas.append(kiri, qr);
+    label.append(atas, name);
     return label;
   }));
   startPrint("thermal");
+}
+
+// Code 128 of the item code; 0.25 mm per module, like the Bluetooth print.
+function barcodeImg(kode) {
+  let svg;
+  try { svg = kode ? Core.code128Svg(kode, 30) : ""; } catch { return null; }
+  if (!svg) return null;
+  const img = document.createElement("img");
+  img.className = "t-barcode";
+  img.alt = "";
+  img.src = "data:image/svg+xml," + encodeURIComponent(svg);
+  img.style.width = Math.min(51, Core.code128Lebar(kode) * 0.25) + "mm";
+  return img;
 }
 
 function startPrint(mode) {

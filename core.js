@@ -526,16 +526,20 @@
     return out;
   }
 
-  // Layout of the 400-dot (50 mm) label, top to bottom: code, location, line, name.
-  // The name goes last so a long name can never push anything else off the label, and it
-  // stops at NAMA_BAWAH, leaving ~7 mm free at the bottom because the printer may start
-  // printing a few millimetres below the top edge of the label.
-  const NAMA_ATAS = 136, NAMA_BAWAH = 344;
+  // Layout of the 640 x 400-dot (80 x 50 mm) label.
+  //   left column (x 24-432): code, location, Code 128 barcode of the code
+  //   right (x 448-616, y 16-184): a 21 mm square kept empty for a QR code later
+  //   full width below a line: the name, ending at NAMA_BAWAH. The ~7 mm left free at the
+  //   bottom absorbs printers that start a few millimetres below the top edge of the label.
+  const KIRI = 24, KIRI_LEBAR = 408;
+  const QR_RUANG = { x: 448, y: 16, size: 168 };
+  const BARCODE_Y = 120, BARCODE_TINGGI = 60, GARIS_Y = 190;
+  const NAMA_ATAS = 202, NAMA_BAWAH = 344;
   // Use the largest font in which the whole name fits; only the smallest font may cut it.
   const NAMA_FONT = [
-    { font: "3", chars: 37, lines: 7, step: 30 },
-    { font: "2", chars: 49, lines: 8, step: 24 },
-    { font: "1", chars: 74, lines: 13, step: 16 },
+    { font: "3", chars: 37, lines: 4, step: 30 },
+    { font: "2", chars: 49, lines: 6, step: 24 },
+    { font: "1", chars: 74, lines: 9, step: 16 },
   ];
   function tsplNama(nama) {
     for (const f of NAMA_FONT) {
@@ -546,17 +550,55 @@
     return { ...f, lines: bungkus(nama, f.chars, f.lines) };
   }
 
+  // Largest font for the code that still fits the left column (height at most 64 dots).
+  const KODE_FONT = [["4", 2], ["3", 2], ["4", 1], ["3", 1]];
+  function tsplKodeFont(kode) {
+    for (const [font, mul] of KODE_FONT) if (kode.length * FONT[font][0] * mul <= KIRI_LEBAR) return [font, mul];
+    return ["3", 1];
+  }
+
+  // Code 128 is 11 modules per symbol plus start, check and a 13-module stop.
+  function code128Lebar(text) { return 11 * String(text).length + 35; }
+
   function tsplLabel(item, opsi) {
     const o = { kertas: "label", bagian: "atas", gap: 2, putar: false, ...opsi };
-    const x = 24;
     const out = tsplKepala(o);
-    out.push(...tsplTeks(x, 16, "4", 2, tsplAman(item.kode)));
-    out.push(...tsplTeks(x, 92, "3", 1, bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]));
-    out.push(`BAR ${x},124,${80 * 8 - 2 * x},3`);
+    const kode = tsplAman(item.kode);
+    const [kf, km] = tsplKodeFont(kode);
+    out.push(...tsplTeks(KIRI, 16, kf, km, kode));
+    out.push(...tsplTeks(KIRI, 88, "3", 1, bungkus("Lokasi: " + (item.lokasi || "-"), KIRI_LEBAR / 16, 1)[0]));
+    if (kode) {
+      const narrow = code128Lebar(kode) * 2 <= KIRI_LEBAR ? 2 : 1;
+      out.push(`BARCODE ${KIRI},${BARCODE_Y},"128",${BARCODE_TINGGI},0,0,${narrow},${narrow},"${kode}"`);
+    }
+    out.push(`BAR ${KIRI},${GARIS_Y},${80 * 8 - 2 * KIRI},3`);
     const n = tsplNama(item.nama);
-    n.lines.forEach((line, i) => out.push(...tsplTeks(x, NAMA_ATAS + i * n.step, n.font, 1, line)));
+    n.lines.forEach((line, i) => out.push(...tsplTeks(KIRI, NAMA_ATAS + i * n.step, n.font, 1, line)));
     out.push("PRINT 1,1", "");
     return out.join("\r\n");
+  }
+
+  // Code 128 (set B) as bar/space widths in modules, for the on-screen and browser-print label.
+  const C128 = ("212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 " +
+    "122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 " +
+    "212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 " +
+    "113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 " +
+    "431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 " +
+    "241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 " +
+    "131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112").split(" ");
+  function code128(text) {
+    const data = [...String(text)].map((c) => c.charCodeAt(0) - 32);
+    if (data.some((v) => v < 0 || v > 94)) throw new Error("Code 128 B: karakter tidak didukung");
+    const vals = [104, ...data];
+    const check = vals.reduce((sum, v, i) => sum + v * (i || 1), 0) % 103;
+    return [...vals, check, 106].map((v) => C128[v]).join("").split("").map(Number);
+  }
+  function code128Svg(text, tinggi) {
+    const widths = code128(text);
+    const total = widths.reduce((a, b) => a + b, 0);
+    let x = 0, rects = "";
+    widths.forEach((w, i) => { if (i % 2 === 0) rects += `<rect x="${x}" y="0" width="${w}" height="${tinggi}"/>`; x += w; });
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${tinggi}" preserveAspectRatio="none" shape-rendering="crispEdges">${rects}</svg>`;
   }
 
   // Feeds the empty bottom half, so the next label starts on a fresh sticker.
@@ -572,6 +614,6 @@
     normalisasi, teksCari, cocokKataKunci, filterBarang, cariKode,
     kodeBaru, kodeLokasi, singkatanNama, barangBaru, validasi, parseSeed,
     keBaris, barisDariTabel, rencanaImpor, terapkanImpor,
-    tsplLabel, tsplLewati, tsplNama, bungkus, NAMA_BAWAH,
+    tsplLabel, tsplLewati, tsplNama, bungkus, NAMA_BAWAH, QR_RUANG, code128, code128Svg, code128Lebar,
   };
 });

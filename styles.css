@@ -235,11 +235,16 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   .print-area.thermal { display: block !important; }
   .tlabel { width: 80mm; height: 49.5mm; box-sizing: border-box; padding: 2mm 4mm 7mm; overflow: hidden; break-after: page; display: flex; flex-direction: column; gap: 1mm; font-family: var(--font); color: #000; }
   .tlabel:last-child { break-after: auto; }
-  .t-kode { font-size: 22pt; font-weight: 800; line-height: 1.05; letter-spacing: .02em; }
+  .t-atas { display: flex; gap: 2mm; border-bottom: .4mm solid #000; padding-bottom: 1mm; }
+  .t-kiri { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .8mm; }
+  .t-qr { width: 21mm; height: 21mm; flex: none; }
+  .t-kode { font-size: 22pt; font-weight: 800; line-height: 1.05; letter-spacing: .02em; white-space: nowrap; }
+  .t-kode.panjang { font-size: 16pt; }
+  .t-lokasi { font-size: 11pt; font-weight: 600; }
+  .t-barcode { display: block; height: 7.5mm; max-width: 100%; }
   .t-nama { font-size: 13pt; font-weight: 700; line-height: 1.2; word-break: break-word; }
   .t-nama.panjang { font-size: 10pt; }
   .t-nama.sangat-panjang { font-size: 7.5pt; }
-  .t-lokasi { font-size: 11pt; font-weight: 600; border-bottom: .4mm solid #000; padding-bottom: 1mm; }
   .label { border: 1px dashed #999; padding: 3mm; display: grid; grid-template-columns: 22mm 1fr; gap: 3mm; align-items: center; break-inside: avoid; font: 9pt/1.25 var(--font); color: #000; }
   .label svg { width: 22mm; height: 22mm; }
   .label strong { display: block; font-size: 10pt; }
