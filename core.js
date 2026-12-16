@@ -487,12 +487,16 @@
     return out;
   }
 
-  // The name gets the space between the code and the location line (dots 104 to 300).
+  // Layout of the 400-dot (50 mm) label, top to bottom: code, location, line, name.
+  // The name goes last so a long name can never push anything else off the label, and it
+  // stops at NAMA_BAWAH, leaving ~7 mm free at the bottom because the printer may start
+  // printing a few millimetres below the top edge of the label.
+  const NAMA_ATAS = 136, NAMA_BAWAH = 344;
   // Use the largest font in which the whole name fits; only the smallest font may cut it.
   const NAMA_FONT = [
-    { font: "3", chars: 37, lines: 6, step: 30 },
+    { font: "3", chars: 37, lines: 7, step: 30 },
     { font: "2", chars: 49, lines: 8, step: 24 },
-    { font: "1", chars: 74, lines: 12, step: 16 },
+    { font: "1", chars: 74, lines: 13, step: 16 },
   ];
   function tsplNama(nama) {
     for (const f of NAMA_FONT) {
@@ -507,11 +511,11 @@
     const o = { kertas: "label", bagian: "atas", gap: 2, putar: false, ...opsi };
     const x = 24;
     const out = tsplKepala(o);
-    out.push(...tsplTeks(x, 24, "4", 2, tsplAman(item.kode)));
+    out.push(...tsplTeks(x, 16, "4", 2, tsplAman(item.kode)));
+    out.push(...tsplTeks(x, 92, "3", 1, bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]));
+    out.push(`BAR ${x},124,${80 * 8 - 2 * x},3`);
     const n = tsplNama(item.nama);
-    n.lines.forEach((line, i) => out.push(...tsplTeks(x, 104 + i * n.step, n.font, 1, line)));
-    out.push(`BAR ${x},312,${80 * 8 - 2 * x},3`);
-    out.push(...tsplTeks(x, 332, "3", 1, bungkus("Lokasi: " + (item.lokasi || "-"), 37, 1)[0]));
+    n.lines.forEach((line, i) => out.push(...tsplTeks(x, NAMA_ATAS + i * n.step, n.font, 1, line)));
     out.push("PRINT 1,1", "");
     return out.join("\r\n");
   }
@@ -529,6 +533,6 @@
     normalisasi, teksCari, cocokKataKunci, filterBarang, cariKode,
     kodeBaru, barangBaru, validasi, parseSeed,
     keBaris, barisDariTabel, rencanaImpor, terapkanImpor,
-    tsplLabel, tsplLewati, tsplNama, bungkus,
+    tsplLabel, tsplLewati, tsplNama, bungkus, NAMA_BAWAH,
   };
 });

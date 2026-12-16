@@ -726,7 +726,7 @@ async function printThermal(list) {
     const len = (item.nama || "").length;
     name.className = "t-nama" + (len > 220 ? " sangat-panjang" : len > 110 ? " panjang" : "");
     name.textContent = item.nama;
-    label.append(span(item.kode, "t-kode"), name, span(`Lokasi: ${item.lokasi || "-"}`, "t-lokasi"));
+    label.append(span(item.kode, "t-kode"), span(`Lokasi: ${item.lokasi || "-"}`, "t-lokasi"), name);
     return label;
   }));
   startPrint("thermal");
@@ -914,7 +914,7 @@ $("#btn-bt-connect").addEventListener("click", async () => {
   try { bt.char = null; await btConnect(true); toast(`Tersambung ke ${bt.device.name || "printer"}.`); }
   catch (err) { console.error("Sambung printer gagal", err); toast(btErrorText(err)); renderPrintSettings(); }
 });
-$("#btn-bt-test").addEventListener("click", () => printBluetooth([{ kode: "TES-001", nama: "TES CETAK LABEL STOK OPNAME 80 X 40 MM", lokasi: "Rak 1" }]));
+$("#btn-bt-test").addEventListener("click", () => printBluetooth([{ kode: "TES-001", nama: "TES CETAK LABEL STOK OPNAME 80 X 50 MM", lokasi: "Rak 1" }]));
 
 // ---------- Scanner ----------
 
