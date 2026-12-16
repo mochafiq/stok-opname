@@ -12,7 +12,7 @@ const el = {
   filters: $("#filters"), filterToggle: $("#btn-filter-toggle"), filterCount: $("#filter-count"),
   saveState: $("#save-state"),
   dlgItem: $("#dlg-item"), form: $("#item-form"),
-  dlgData: $("#dlg-data"), dlgImport: $("#dlg-import"), dlgScan: $("#dlg-scan"), dlgConfirm: $("#dlg-confirm"), dlgPrint: $("#dlg-print"),
+  dlgData: $("#dlg-data"), dlgImport: $("#dlg-import"), dlgScan: $("#dlg-scan"), dlgConfirm: $("#dlg-confirm"), dlgPrint: $("#dlg-print"), dlgOpname: $("#dlg-opname"), dlgHasil: $("#dlg-hasil"),
   toast: $("#toast"), toastText: $("#toast-text"), toastAction: $("#toast-action"),
 };
 
@@ -1007,7 +1007,9 @@ function scanMsg(text, kind) {
 
 async function openScanner(purpose) {
   scanPurpose = purpose;
-  $("#scan-count-wrap").hidden = purpose === "field";
+  $("#scan-opname").hidden = purpose !== "opname";
+  $("#scan-title").textContent = purpose === "opname" ? `Opname ${sesi?.lokasi || "semua lokasi"}` : "Scan barcode / QR";
+  if (purpose === "opname") renderScanPanel();
   $("#scan-code").value = "";
   if (purpose !== "field") for (const d of document.querySelectorAll("dialog[open]")) d.close();
   el.dlgScan.showModal();
@@ -1024,11 +1026,12 @@ async function openScanner(purpose) {
       onScan,
       () => {},
     );
-    scanMsg("Arahkan kamera ke barcode atau QR.");
+    scanMsg(purpose === "opname" ? "Arahkan kamera ke label barang. Tiap label terbaca dihitung 1." : "Arahkan kamera ke barcode atau QR.");
   } catch (err) {
     console.error("Kamera gagal dinyalakan", err);
     scanner = null;
-    scanMsg("Kamera tidak bisa dibuka. Izinkan akses kamera di browser, atau ketik kode di bawah.", "bad");
+    scanMsg("Kamera tidak bisa dibuka. Izinkan akses kamera di browser, atau ketik kode di bawah (alat scan USB/Bluetooth juga bisa).", "bad");
+    $("#scan-code").focus();
   }
 }
 
@@ -1048,9 +1051,18 @@ el.dlgScan.addEventListener("close", stopScanner);
 
 function onScan(code) {
   const now = Date.now();
-  if (code === lastCode && now - lastCodeAt < 1500) return;
-  lastCode = code;
-  lastCodeAt = now;
+  if (scanPurpose === "opname") {
+    // The camera reports a label on every frame while it is in view. Count it again only after
+    // it has been out of view for a moment, so holding a label still never counts twice.
+    const same = code === lastCode && now - lastCodeAt < 1200;
+    lastCode = code;
+    lastCodeAt = now;
+    if (same) return;
+  } else {
+    if (code === lastCode && now - lastCodeAt < 1500) return;
+    lastCode = code;
+    lastCodeAt = now;
+  }
   if (navigator.vibrate) navigator.vibrate(60);
   handleCode(code.trim());
 }
@@ -1063,12 +1075,8 @@ function handleCode(code) {
     toast(`Barcode ${code} dimasukkan.`);
     return;
   }
+  if (scanPurpose === "opname") { opnameScan(code); return; }
   const item = Core.cariKode(items, code);
-  if (item && $("#scan-count").checked) {
-    const next = setAudit(item.id, (item.stokAudit ?? 0) + 1);
-    scanMsg(`+1 ${next.nama}: stok audit sekarang ${next.stokAudit} (sisa stok ${next.stokSistem})`, "ok");
-    return;
-  }
   if (item) {
     el.dlgScan.close();
     openItem(item);
@@ -1086,14 +1094,275 @@ function handleCode(code) {
 $("#btn-scan").addEventListener("click", () => openScanner("find"));
 $("#scan-manual").addEventListener("submit", (e) => {
   e.preventDefault();
-  handleCode($("#scan-code").value.trim());
+  const input = $("#scan-code");
+  handleCode(input.value.trim());
+  if (scanPurpose === "opname") { input.value = ""; input.focus(); } // ready for the next code from a handheld scanner
+});
+
+// ---------- Scan opname session ----------
+
+const SESI_KEY = "stokopname.sesi";
+let sesi = null;
+
+function loadSesi() {
+  try { sesi = JSON.parse(localStorage.getItem(SESI_KEY)); } catch { sesi = null; }
+  if (!sesi || !Array.isArray(sesi.log)) sesi = null;
+}
+function saveSesi() {
+  if (sesi) localStorage.setItem(SESI_KEY, JSON.stringify(sesi));
+  else localStorage.removeItem(SESI_KEY);
+  renderOpnameBar();
+}
+
+function renderOpnameBar() {
+  $("#btn-opname-start").hidden = !!sesi;
+  $("#opname-run").hidden = !sesi;
+  if (!sesi) return;
+  const barang = new Set(sesi.log.filter((e) => e.itemId).map((e) => e.itemId)).size;
+  const scans = sesi.log.reduce((n, e) => n + e.qty, 0);
+  $("#opname-info").textContent = `Opname ${sesi.lokasi || "semua lokasi"} berjalan sejak ${formatWaktu(sesi.mulai)} · ${scans} scan, ${barang} barang`;
+}
+
+let beepCtx = null;
+function beep(kind) {
+  if (navigator.vibrate) navigator.vibrate(kind === "ok" ? 60 : [80, 60, 80]);
+  try {
+    beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = beepCtx.createOscillator(), g = beepCtx.createGain();
+    o.frequency.value = kind === "ok" ? 1320 : kind === "warn" ? 660 : 330;
+    g.gain.value = 0.08;
+    o.connect(g).connect(beepCtx.destination);
+    o.start();
+    o.stop(beepCtx.currentTime + (kind === "ok" ? 0.08 : 0.25));
+  } catch { /* no sound available: vibration is enough */ }
+}
+
+function renderScanPanel(note) {
+  const box = $("#scan-last");
+  const last = sesi?.log[sesi.log.length - 1];
+  const scans = sesi ? sesi.log.reduce((n, e) => n + e.qty, 0) : 0;
+  $("#scan-tally").textContent = sesi ? `${scans} scan di sesi ini.` : "";
+  $("#scan-last-actions").hidden = !last;
+  $("#scan-qty-form").hidden = true;
+  box.hidden = !last;
+  if (!last) return;
+  const item = last.itemId && items.find((i) => i.id === last.itemId);
+  box.replaceChildren();
+  box.className = "scan-last" + (note ? " " + note.kind : "");
+  if (!item) {
+    box.append(span(`Kode ${last.kode} belum terdaftar`, "nama"), document.createElement("br"),
+      button("Tambah barang baru dengan kode ini", "btn btn-link", () => { el.dlgScan.close(); openItem(null, { barcode: last.kode, stokAudit: last.qty, ...(sesi.lokasi ? { lokasi: sesi.lokasi } : {}) }); }));
+    return;
+  }
+  const head = document.createElement("strong");
+  head.textContent = `${item.kode} · ${item.nama}`;
+  const big = span(`Dihitung ${item.stokAudit ?? 0}`, "big");
+  const info = document.createElement("div");
+  info.textContent = (last.qty > 1 ? `Scan terakhir +${last.qty}. ` : "Scan terakhir +1. ") +
+    (sesi.buta ? "" : `Sisa stok sistem ${item.stokSistem}.`) + (note?.text ? " " + note.text : "");
+  box.append(head, big, info);
+}
+
+function opnameScan(code) {
+  if (!sesi) return;
+  const item = Core.cariKode(items, code);
+  const { stokAudit } = Core.catatScan(sesi, item, code, 1);
+  if (item) setAudit(item.id, stokAudit);
+  saveSesi();
+  let note = null;
+  if (!item) note = { kind: "bad" };
+  else if (!Core.dalamSesi(sesi, item)) note = { kind: "warn", text: `Tercatat di ${item.lokasi || "lokasi lain"}, bukan ${sesi.lokasi}.` };
+  beep(note ? note.kind : "ok");
+  scanMsg(item ? `${item.kode} terhitung.` : `Kode ${code} belum terdaftar.`, item ? (note ? "warn" : "ok") : "bad");
+  renderScanPanel(note);
+  renderSummary();
+}
+
+$("#btn-scan-undo").addEventListener("click", () => {
+  const u = sesi && Core.batalkanScan(sesi);
+  if (!u) return;
+  if (u.itemId) setAudit(u.itemId, u.stokAudit);
+  saveSesi();
+  scanMsg(`Scan ${u.kode} dibatalkan.`);
+  renderScanPanel();
+  renderSummary();
+});
+$("#btn-scan-qty").addEventListener("click", () => {
+  $("#scan-qty-form").hidden = false;
+  const input = $("#scan-qty");
+  input.value = sesi.log[sesi.log.length - 1]?.qty || 1;
+  input.focus();
+  input.select();
+});
+$("#scan-qty-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const last = sesi?.log[sesi.log.length - 1];
+  if (!last) return;
+  const stokAudit = Core.ubahJumlahTerakhir(sesi, $("#scan-qty").value);
+  if (last.itemId) setAudit(last.itemId, stokAudit);
+  saveSesi();
+  scanMsg(`Jumlah scan terakhir diubah menjadi ${last.qty}.`, "ok");
+  renderScanPanel();
+  renderSummary();
+});
+
+function openOpnameStart() {
+  const lokasi = [...new Set([...Core.LOKASI, ...items.map((i) => i.lokasi)])].filter(Boolean);
+  const sel = $("#opname-lokasi");
+  sel.replaceChildren(new Option("Semua lokasi", ""), ...lokasi.map((v) => new Option(v, v)));
+  if (el.lokasi.value) sel.value = el.lokasi.value;
+  updateResetBox();
+  el.dlgOpname.showModal();
+}
+function updateResetBox() {
+  const lokasi = $("#opname-lokasi").value;
+  const n = items.filter((i) => (!lokasi || i.lokasi === lokasi) && i.stokAudit !== null).length;
+  $("#opname-reset-box").hidden = !n;
+  $("#opname-reset-text").textContent = `Kosongkan dulu stok audit ${n} barang di ${lokasi || "semua lokasi"} yang sudah pernah dihitung, lalu hitung ulang dari nol. Hilangkan centang untuk melanjutkan hitungan yang ada.`;
+}
+$("#opname-lokasi").addEventListener("change", updateResetBox);
+$("#btn-opname-start").addEventListener("click", openOpnameStart);
+$("#opname-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const lokasi = $("#opname-lokasi").value;
+  if (!$("#opname-reset-box").hidden && $("#opname-reset").checked) {
+    const now = new Date().toISOString();
+    items = items.map((i) => ((!lokasi || i.lokasi === lokasi) && i.stokAudit !== null ? index({ ...i, stokAudit: null, diubah: now }) : i));
+    save();
+    render();
+  }
+  sesi = Core.sesiBaru({ lokasi, buta: $("#opname-buta").checked });
+  saveSesi();
+  el.dlgOpname.close();
+  openScanner("opname");
+});
+$("#btn-opname-continue").addEventListener("click", () => openScanner("opname"));
+$("#btn-opname-finish").addEventListener("click", openHasil);
+$("#btn-scan-finish").addEventListener("click", () => { el.dlgScan.close(); openHasil(); });
+$("#btn-hasil-continue").addEventListener("click", () => { el.dlgHasil.close(); openScanner("opname"); });
+
+function hasilRow(item, extra) {
+  const row = document.createElement("div");
+  row.className = "hasil-row";
+  const left = document.createElement("div");
+  left.append(span(item.nama, "nama"), document.createElement("br"), span(`${item.kode} · ${item.lokasi || "-"}`, "meta"));
+  const s = Core.selisih(item);
+  const right = span(s === null ? `0 / ${item.stokSistem}` : `${item.stokAudit} / ${item.stokSistem} (${s > 0 ? "+" : ""}${s})`, "angka");
+  right.title = "Dihitung / sisa stok (selisih)";
+  row.append(left, right);
+  if (extra) row.append(extra);
+  return row;
+}
+
+function hasilGroup(title, list, renderRow, open) {
+  const d = document.createElement("details");
+  d.className = "hasil-group";
+  d.open = !!open && list.length > 0;
+  const sum = document.createElement("summary");
+  sum.textContent = `${title} (${list.length})`;
+  d.append(sum, ...list.slice(0, 300).map(renderRow));
+  if (list.length > 300) d.append(span(`…dan ${list.length - 300} lainnya. Lihat lengkapnya di Excel.`, "hint"));
+  return d;
+}
+
+function openHasil() {
+  if (!sesi) return;
+  const r = Core.ringkasanSesi(items, sesi);
+  const body = $("#hasil-body");
+  $("#hasil-title").textContent = `Hasil opname ${sesi.lokasi || "semua lokasi"}`;
+  const stats = document.createElement("dl");
+  stats.className = "hasil-stats";
+  for (const [label, value] of [["Scan", r.jumlahScan], ["Dihitung", `${r.dihitung} / ${r.cakupan}`], ["Cocok", r.cocok.length],
+    ["Kurang", r.kurang.length + r.tidakDitemukan.length], ["Lebih", r.lebih.length], ["Nilai kurang", Core.formatRupiah(-r.nilaiKurang)]]) {
+    const d = document.createElement("div");
+    const dt = document.createElement("dt"); dt.textContent = label;
+    const dd = document.createElement("dd"); dd.textContent = value;
+    d.append(dt, dd);
+    stats.append(d);
+  }
+  const zeroAll = r.tidakDitemukan.length ? button(`Catat ${r.tidakDitemukan.length} barang tidak ditemukan sebagai 0`, "btn btn-ghost wide", async () => {
+    if (!(await confirmBox("Catat sebagai 0?", `Stok audit ${r.tidakDitemukan.length} barang yang tidak discan diisi 0, jadi tercatat hilang. Lakukan ini hanya setelah lokasi selesai dihitung.`, "Catat 0"))) return;
+    const ids = new Set(r.tidakDitemukan.map((i) => i.id));
+    const now = new Date().toISOString();
+    items = items.map((i) => (ids.has(i.id) ? index({ ...i, stokAudit: 0, diubah: now }) : i));
+    save();
+    render();
+    openHasil();
+  }) : null;
+  const unknownRow = ({ kode, qty }) => {
+    const row = document.createElement("div");
+    row.className = "hasil-row";
+    row.append(span(`Kode ${kode}`, "nama"), span(`${qty}x`, "angka"));
+    const aksi = document.createElement("form");
+    aksi.className = "aksi";
+    const input = document.createElement("input");
+    input.placeholder = "Kode barang, mis. LK-001";
+    input.setAttribute("aria-label", `Hubungkan ${kode} ke kode barang`);
+    aksi.append(input, button("Hubungkan", "btn btn-ghost", () => aksi.requestSubmit()),
+      button("Barang baru", "btn btn-link", () => { el.dlgHasil.close(); openItem(null, { barcode: kode, stokAudit: qty, ...(sesi.lokasi ? { lokasi: sesi.lokasi } : {}) }); }));
+    aksi.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const target = Core.cariKode(items, input.value);
+      if (!target) { toast(`Kode ${input.value || "kosong"} tidak ditemukan.`); return; }
+      update(target.id, { barcode: kode, stokAudit: (target.stokAudit ?? 0) + qty });
+      for (const entry of sesi.log) if (entry.kode === kode && !entry.itemId) entry.itemId = target.id;
+      saveSesi();
+      render();
+      toast(`Barcode ${kode} dihubungkan ke ${target.kode}; ${qty} ditambahkan ke stok audit.`);
+      openHasil();
+    });
+    row.append(aksi);
+    return row;
+  };
+  body.replaceChildren(stats,
+    hasilGroup("Kurang dari sistem", r.kurang, (i) => hasilRow(i), true),
+    hasilGroup("Tidak ditemukan (belum discan)", r.tidakDitemukan, (i) => hasilRow(i), true),
+    ...(zeroAll ? [zeroAll] : []),
+    hasilGroup("Lebih dari sistem", r.lebih, (i) => hasilRow(i), true),
+    hasilGroup("Salah lokasi", r.salahLokasi, (i) => hasilRow(i), true),
+    hasilGroup("Barcode tidak dikenal", r.tidakDikenal, unknownRow, true),
+    hasilGroup("Cocok", r.cocok, (i) => hasilRow(i), false));
+  if (!el.dlgHasil.open) el.dlgHasil.showModal();
+}
+
+$("#btn-hasil-export").addEventListener("click", () => {
+  if (!sesi) return;
+  const r = Core.ringkasanSesi(items, sesi);
+  const baris = (status) => (i) => ({ "Status": status, "Kode": i.kode, "Nama Barang": i.nama, "Lokasi": i.lokasi,
+    "Sisa Stok": i.stokSistem, "Dihitung": i.stokAudit ?? 0, "Selisih": (i.stokAudit ?? 0) - (i.stokSistem || 0),
+    "Nilai Selisih": ((i.stokAudit ?? 0) - (i.stokSistem || 0)) * Core.hargaPokok(i) });
+  const rows = [...r.kurang.map(baris("Kurang")), ...r.tidakDitemukan.map(baris("Tidak ditemukan")), ...r.lebih.map(baris("Lebih")),
+    ...r.salahLokasi.map(baris("Salah lokasi")), ...r.cocok.map(baris("Cocok")),
+    ...r.tidakDikenal.map((u) => ({ "Status": "Barcode tidak dikenal", "Kode": u.kode, "Dihitung": u.qty }))];
+  try {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows, { header: ["Status", "Kode", "Nama Barang", "Lokasi", "Sisa Stok", "Dihitung", "Selisih", "Nilai Selisih"] });
+    ws["!cols"] = [{ wch: 20 }, { wch: 14 }, { wch: 48 }, { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 9 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, ws, "Selisih");
+    const nama = (sesi.lokasi || "semua").replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+    XLSX.writeFile(wb, `opname-${nama}-${tanggalFile()}.xlsx`, { compression: true });
+    toast(`${rows.length} baris di-export.`);
+  } catch (err) {
+    console.error("Export selisih gagal", err);
+    toast("Export gagal dibuat. Coba lagi.");
+  }
+});
+
+$("#btn-hasil-end").addEventListener("click", async () => {
+  if (!(await confirmBox("Tutup sesi opname?", "Hasil hitung tetap tersimpan di stok audit tiap barang. Yang hilang hanya catatan scan sesi ini, jadi scan terakhir tidak bisa dibatalkan lagi.", "Tutup sesi"))) return;
+  sesi = null;
+  saveSesi();
+  el.dlgHasil.close();
+  toast("Sesi opname ditutup.");
 });
 
 // ---------- Start ----------
 
 load();
+loadSesi();
 refreshOptions();
 render();
+renderOpnameBar();
 renderSaveState();
 
 if (navigator.storage?.persist) {

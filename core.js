@@ -134,6 +134,77 @@
     return r;
   }
 
+  // ---------- Scan opname session ----------
+  // A session counts one location (or all) by scanning labels. Each scan adds to the item's
+  // stokAudit and is logged with the previous value, so the last scan can be undone exactly.
+
+  function sesiBaru(opsi, waktu) {
+    const o = opsi || {};
+    return { id: newId(), lokasi: o.lokasi || "", buta: !!o.buta, mulai: waktu || new Date().toISOString(), log: [] };
+  }
+
+  function dalamSesi(sesi, item) {
+    return !sesi.lokasi || item.lokasi === sesi.lokasi;
+  }
+
+  // Returns { entry, stokAudit } for a scan of `kode`; `item` is null for an unknown code.
+  function catatScan(sesi, item, kode, qty, waktu) {
+    const n = Math.max(1, Math.round(Number(qty) || 1));
+    const prev = item ? (item.stokAudit ?? null) : null;
+    const entry = { kode: String(kode), itemId: item ? item.id : null, qty: n, prev, waktu: waktu || new Date().toISOString() };
+    sesi.log.push(entry);
+    return { entry, stokAudit: item ? (prev ?? 0) + n : null };
+  }
+
+  // Changes the quantity of the last scan (a box of 24 scanned once). Returns the new stokAudit.
+  function ubahJumlahTerakhir(sesi, qty) {
+    const last = sesi.log[sesi.log.length - 1];
+    if (!last) return null;
+    last.qty = Math.max(1, Math.round(Number(qty) || 1));
+    return last.itemId ? (last.prev ?? 0) + last.qty : null;
+  }
+
+  // Removes the last scan. Returns { itemId, stokAudit } to restore, or null.
+  function batalkanScan(sesi) {
+    const last = sesi.log.pop();
+    if (!last) return null;
+    return { itemId: last.itemId, stokAudit: last.prev, kode: last.kode };
+  }
+
+  function ringkasanSesi(items, sesi) {
+    const r = { jumlahScan: 0, dihitung: 0, cocok: [], kurang: [], lebih: [], tidakDitemukan: [], salahLokasi: [], tidakDikenal: [],
+      nilaiKurang: 0, nilaiLebih: 0, cakupan: 0 };
+    const discan = new Set();
+    const asing = new Map();
+    for (const e of sesi.log) {
+      r.jumlahScan += e.qty;
+      if (e.itemId) discan.add(e.itemId);
+      else asing.set(e.kode, (asing.get(e.kode) || 0) + e.qty);
+    }
+    r.tidakDikenal = [...asing].map(([kode, qty]) => ({ kode, qty }));
+    for (const item of items) {
+      const masuk = dalamSesi(sesi, item);
+      if (!masuk) {
+        if (discan.has(item.id)) r.salahLokasi.push(item);
+        continue;
+      }
+      r.cakupan++;
+      const s = selisih(item);
+      if (s === null) {
+        if ((item.stokSistem || 0) > 0) { r.tidakDitemukan.push(item); r.nilaiKurang += (item.stokSistem || 0) * hargaPokok(item); }
+        continue;
+      }
+      r.dihitung++;
+      if (s === 0) r.cocok.push(item);
+      else if (s < 0) { r.kurang.push(item); r.nilaiKurang += -s * hargaPokok(item); }
+      else { r.lebih.push(item); r.nilaiLebih += s * hargaPokok(item); }
+    }
+    const bySelisih = (a, b) => (selisih(a) ?? -a.stokSistem) - (selisih(b) ?? -b.stokSistem);
+    r.kurang.sort(bySelisih);
+    r.lebih.sort((a, b) => -bySelisih(a, b));
+    return r;
+  }
+
   // ---------- Search ----------
 
   function normalisasi(s) {
@@ -612,6 +683,7 @@
     kategoriDari, statusDari, parseAngka, parseTanggal, formatRupiah,
     selisih, statusAudit, nilaiSelisih, hargaPokok, ringkasan,
     normalisasi, teksCari, cocokKataKunci, filterBarang, cariKode,
+    sesiBaru, dalamSesi, catatScan, ubahJumlahTerakhir, batalkanScan, ringkasanSesi,
     kodeBaru, kodeLokasi, singkatanNama, barangBaru, validasi, parseSeed,
     keBaris, barisDariTabel, rencanaImpor, terapkanImpor,
     tsplLabel, tsplLewati, tsplNama, bungkus, NAMA_BAWAH, QR_RUANG, code128, code128Svg, code128Lebar,

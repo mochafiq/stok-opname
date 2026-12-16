@@ -1,6 +1,6 @@
 // Offline cache for the app shell. Bump VERSION whenever any file below changes,
 // so phones pick up the new files on their next visit.
-const VERSION = "so-v16";
+const VERSION = "so-v17";
 const FILES = [
   "./",
   "index.html",

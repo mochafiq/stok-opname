@@ -205,6 +205,28 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .scanner { width: 100%; min-height: 240px; background: #111; border-radius: var(--r); overflow: hidden; }
 .scanner video { width: 100% !important; display: block; }
 .scan-msg { font-weight: 600; }
+.scan-msg.warn { color: var(--warn, #9a6200); }
+.opname-bar { margin-top: var(--s3); display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.opname-run { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; width: 100%; }
+.opname-run #opname-info { flex: 1 1 100%; font-weight: 600; }
+.scan-last { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2) var(--s3); background: var(--surface); }
+.scan-last strong { display: block; }
+.scan-last .big { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.scan-last.bad { border-color: var(--danger); }
+.scan-last.warn { border-color: var(--warn, #9a6200); }
+.scan-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.warn-box { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2) var(--s3); background: var(--surface); }
+.hasil-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin: 0; }
+.hasil-stats div { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2); }
+.hasil-stats dt { font-size: 12px; color: var(--muted, #666); }
+.hasil-stats dd { margin: 0; font-weight: 800; font-size: 20px; }
+.hasil-group summary { font-weight: 700; cursor: pointer; padding: var(--s2) 0; }
+.hasil-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.hasil-row .nama { font-weight: 600; overflow-wrap: anywhere; }
+.hasil-row .meta { font-size: 13px; color: var(--muted, #666); }
+.hasil-row .angka { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.hasil-row .aksi { grid-column: 1 / -1; display: flex; gap: var(--s2); flex-wrap: wrap; }
+.sheet-foot.wrap { flex-wrap: wrap; }
 .scan-msg.ok { color: var(--ok); }
 .scan-msg.bad { color: var(--danger); }
 #scan-manual { margin-top: var(--s3); }

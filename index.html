@@ -77,6 +77,14 @@
       <div><dt>Nilai selisih</dt><dd id="sum-nilai">Rp 0</dd></div>
       <div><dt>Perlu dicek</dt><dd id="sum-cek">0</dd></div>
     </dl>
+    <div class="opname-bar">
+      <button type="button" class="btn btn-accent" id="btn-opname-start"><svg class="ico"><use href="#i-scan"/></svg> Mulai opname scan</button>
+      <div class="opname-run" id="opname-run" hidden>
+        <span id="opname-info"></span>
+        <button type="button" class="btn btn-accent" id="btn-opname-continue">Lanjut scan</button>
+        <button type="button" class="btn btn-ghost" id="btn-opname-finish">Selesai, lihat selisih</button>
+      </div>
+    </div>
   </section>
 
   <main>
@@ -207,7 +215,20 @@
     <div class="sheet-body">
       <div id="scanner" class="scanner"></div>
       <p class="scan-msg" id="scan-msg" role="status">Arahkan kamera ke barcode atau QR.</p>
-      <label class="check" id="scan-count-wrap"><input type="checkbox" id="scan-count"> Mode hitung: tiap scan menambah 1 ke stok audit</label>
+      <div class="scan-opname stack" id="scan-opname" hidden>
+        <div class="scan-last" id="scan-last" hidden></div>
+        <div class="scan-actions" id="scan-last-actions" hidden>
+          <button type="button" class="btn btn-ghost" id="btn-scan-qty">Ubah jumlah</button>
+          <button type="button" class="btn btn-ghost" id="btn-scan-undo">Batalkan scan terakhir</button>
+        </div>
+        <form class="input-row" id="scan-qty-form" hidden>
+          <label for="scan-qty" class="sr-only">Jumlah untuk scan terakhir</label>
+          <input type="number" id="scan-qty" inputmode="numeric" min="1" max="9999" placeholder="Jumlah, misalnya 24">
+          <button type="submit" class="btn btn-accent">Simpan</button>
+        </form>
+        <p class="hint" id="scan-tally"></p>
+        <button type="button" class="btn btn-ghost wide" id="btn-scan-finish">Selesai, lihat selisih</button>
+      </div>
       <form id="scan-manual" class="input-row">
         <label for="scan-code" class="sr-only">Ketik kode atau barcode</label>
         <input id="scan-code" placeholder="Atau ketik kode / barcode" autocomplete="off">
@@ -217,6 +238,37 @@
   </dialog>
 
   <!-- Confirm -->
+  <dialog id="dlg-opname" class="sheet small" aria-labelledby="opname-title">
+    <form class="sheet-body stack" id="opname-form" method="dialog">
+      <h2 id="opname-title">Mulai opname scan</h2>
+      <p class="hint">Setiap scan label menambah 1 ke stok audit barang itu. Di akhir, aplikasi menampilkan barang yang kurang, lebih, tidak ditemukan, dan salah lokasi.</p>
+      <label>Lokasi yang dihitung<select id="opname-lokasi"></select></label>
+      <label class="check"><input type="checkbox" id="opname-buta"> Hitung buta: sembunyikan sisa stok sistem selama menghitung</label>
+      <div class="warn-box" id="opname-reset-box" hidden>
+        <label class="check"><input type="checkbox" id="opname-reset" checked> <span id="opname-reset-text"></span></label>
+      </div>
+      <footer class="sheet-foot">
+        <span class="grow"></span>
+        <button type="button" class="btn btn-ghost" data-close>Batal</button>
+        <button type="submit" class="btn btn-accent" id="btn-opname-go">Mulai scan</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-hasil" class="sheet" aria-labelledby="hasil-title">
+    <header class="sheet-head">
+      <h2 id="hasil-title">Hasil opname</h2>
+      <button type="button" class="btn btn-icon" data-close><svg class="ico"><use href="#i-close"/></svg><span class="sr-only">Tutup</span></button>
+    </header>
+    <div class="sheet-body stack" id="hasil-body"></div>
+    <footer class="sheet-foot wrap">
+      <button type="button" class="btn btn-ghost" id="btn-hasil-export">Export selisih ke Excel</button>
+      <span class="grow"></span>
+      <button type="button" class="btn btn-ghost" id="btn-hasil-end">Tutup sesi</button>
+      <button type="button" class="btn btn-accent" id="btn-hasil-continue">Lanjut scan</button>
+    </footer>
+  </dialog>
+
   <dialog id="dlg-print" class="sheet small" aria-labelledby="print-title">
     <div class="sheet-body stack">
       <h2 id="print-title">Cetak label</h2>
