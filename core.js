@@ -452,17 +452,21 @@
     return lines;
   }
 
-  // One sticker (80 x 100 mm) holds two labels of 80 x 50 mm. The printer runs in continuous
-  // mode (GAP 0) so each label feeds only half a sticker. The bottom half also feeds past the
-  // gap between stickers, so the next label starts at the top of the next sticker.
+  // Two paper types (o.kertas):
+  //  "label"   - separate 80 x 50 mm labels with a gap between them (default). Gap mode:
+  //              the printer finds the gap itself and every print starts on a new label.
+  //  "stiker2" - one 80 x 100 mm sticker holds two 80 x 50 mm labels. Continuous mode
+  //              (GAP 0): each label feeds half a sticker; the bottom half also feeds past
+  //              the gap, so the next label starts at the top of the next sticker.
   function tsplPanjang(bagian, gap) {
     return bagian === "bawah" ? 50 + gap : 50;
   }
 
   function tsplKepala(o) {
+    const stiker2 = o.kertas === "stiker2";
     return [
-      `SIZE 80 mm,${tsplPanjang(o.bagian, o.gap)} mm`,
-      "GAP 0 mm,0 mm",
+      `SIZE 80 mm,${stiker2 ? tsplPanjang(o.bagian, o.gap) : 50} mm`,
+      stiker2 ? "GAP 0 mm,0 mm" : `GAP ${o.gap} mm,0 mm`,
       `DIRECTION ${o.putar ? 0 : 1}`,
       "REFERENCE 0,0",
       "CLS",
@@ -500,7 +504,7 @@
   }
 
   function tsplLabel(item, opsi) {
-    const o = { bagian: "atas", gap: 2, putar: false, ...opsi };
+    const o = { kertas: "label", bagian: "atas", gap: 2, putar: false, ...opsi };
     const x = 24;
     const out = tsplKepala(o);
     out.push(...tsplTeks(x, 24, "4", 2, tsplAman(item.kode)));
@@ -514,7 +518,7 @@
 
   // Feeds the empty bottom half, so the next label starts on a fresh sticker.
   function tsplLewati(opsi) {
-    const o = { gap: 2, putar: false, ...opsi, bagian: "bawah" };
+    const o = { gap: 2, putar: false, ...opsi, kertas: "stiker2", bagian: "bawah" };
     return tsplKepala(o).concat("PRINT 1,1", "").join("\r\n");
   }
 

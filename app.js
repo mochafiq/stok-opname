@@ -786,11 +786,17 @@ function renderPrintSettings() {
   $("#bt-status").textContent = btStatusText();
   $("#bt-rotate").checked = !!printPrefs().putar;
   $("#bt-gap").value = btGap();
-  const bawah = btBagian() === "bawah";
+  const stiker2 = btKertas() === "stiker2";
+  $("#bt-paper").value = btKertas();
+  const bawah = stiker2 && btBagian() === "bawah";
+  $("#bt-slot").hidden = !stiker2;
   $("#bt-slot").textContent = bawah
     ? "Label berikutnya tercetak di bagian BAWAH stiker yang sedang berjalan."
     : "Label berikutnya tercetak di bagian ATAS stiker baru.";
   $("#btn-bt-skip").hidden = !bawah;
+  $("#bt-gap-hint").textContent = stiker2
+    ? "Naikkan sedikit bila lama-kelamaan label bergeser ke bawah, turunkan bila bergeser ke atas."
+    : "Ukur celah kosong di antara dua label. Printer memakai celah ini untuk berhenti tepat di awal label berikutnya.";
 }
 
 async function btFindWritable(server) {
@@ -850,8 +856,10 @@ function btGap() {
   const g = Number(printPrefs().gap);
   return Number.isFinite(g) && g >= 0 && g <= 10 ? g : 2;
 }
-function btOpsi() { return { putar: !!printPrefs().putar, gap: btGap(), bagian: btBagian() }; }
-function btMaju() { savePrintPrefs({ bagian: btBagian() === "atas" ? "bawah" : "atas" }); }
+// Paper type: "label" = separate 80 x 50 mm labels with a gap (default), "stiker2" = 80 x 100 mm sticker holding 2 labels.
+function btKertas() { return printPrefs().kertas === "stiker2" ? "stiker2" : "label"; }
+function btOpsi() { return { kertas: btKertas(), putar: !!printPrefs().putar, gap: btGap(), bagian: btBagian() }; }
+function btMaju() { if (btKertas() === "stiker2") savePrintPrefs({ bagian: btBagian() === "atas" ? "bawah" : "atas" }); }
 
 async function printBluetooth(list) {
   if (bt.busy) { toast("Masih mencetak. Tunggu sebentar."); return; }
@@ -866,7 +874,7 @@ async function printBluetooth(list) {
       if (list.length > 1) toast(`Mencetak ${done} dari ${list.length} label...`);
     }
     toast((list.length === 1 ? `Label ${list[0].kode} dikirim ke printer.` : `${done} label dikirim ke printer.`) +
-      (btBagian() === "bawah" ? " Label berikutnya di bagian bawah stiker ini." : ""));
+      (btKertas() === "stiker2" && btBagian() === "bawah" ? " Label berikutnya di bagian bawah stiker ini." : ""));
   } catch (err) {
     console.error("Cetak Bluetooth gagal", err);
     bt.char = null;
@@ -879,6 +887,7 @@ async function printBluetooth(list) {
 
 $("#print-mode").addEventListener("change", (e) => { savePrintPrefs({ mode: e.target.value }); renderPrintSettings(); });
 $("#bt-rotate").addEventListener("change", (e) => savePrintPrefs({ putar: e.target.checked }));
+$("#bt-paper").addEventListener("change", (e) => { savePrintPrefs({ kertas: e.target.value, bagian: "atas" }); renderPrintSettings(); });
 $("#bt-gap").addEventListener("change", (e) => {
   const g = Number(String(e.target.value).replace(",", "."));
   if (Number.isFinite(g) && g >= 0 && g <= 10) savePrintPrefs({ gap: g });

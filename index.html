@@ -150,7 +150,7 @@
         <button type="button" class="btn btn-ghost wide" id="btn-template">Download template kosong</button>
       </div>
       <h3>Cetak label</h3>
-      <p class="hint">Satu stiker 8 x 10 cm diisi 2 label 8 x 5 cm, bergantian atas lalu bawah. Label berisi kode, nama, dan lokasi barang.</p>
+      <p class="hint">Label 8 x 5 cm berisi kode, nama, dan lokasi barang.</p>
       <label>Cara cetak<select id="print-mode">
         <option value="bt">Langsung ke printer Bluetooth</option>
         <option value="dialog">Jendela cetak browser</option>
@@ -159,10 +159,14 @@
         <p class="hint" id="bt-status"></p>
         <button type="button" class="btn btn-ghost wide" id="btn-bt-connect">Sambungkan printer Bluetooth</button>
         <button type="button" class="btn btn-ghost wide" id="btn-bt-test">Tes cetak 1 label</button>
+        <label>Jenis kertas<select id="bt-paper">
+          <option value="label">Label 8 x 5 cm dengan pembatas (1 label per lembar)</option>
+          <option value="stiker2">Stiker 8 x 10 cm diisi 2 label (atas lalu bawah)</option>
+        </select></label>
         <p class="hint" id="bt-slot"></p>
         <button type="button" class="btn btn-ghost wide" id="btn-bt-skip">Lewati bagian bawah, lanjut ke stiker baru</button>
-        <label>Celah antar stiker (mm)<input type="number" id="bt-gap" inputmode="decimal" min="0" max="10" step="0.5"></label>
-        <p class="hint">Naikkan sedikit bila lama-kelamaan label bergeser ke bawah, turunkan bila bergeser ke atas.</p>
+        <label>Celah pembatas antar label (mm)<input type="number" id="bt-gap" inputmode="decimal" min="0" max="10" step="0.5"></label>
+        <p class="hint" id="bt-gap-hint"></p>
         <label class="check"><input type="checkbox" id="bt-rotate"> Putar hasil cetak 180&deg;</label>
       </div>
       <p class="hint" id="dialog-hint" hidden>Di jendela cetak, pilih printer Xprinter, ukuran kertas 80 x 50 mm, dan margin "Tidak ada".</p>
