@@ -328,8 +328,9 @@ function openItem(item, prefill) {
   F("perluDicek").checked = !!data.perluDicek;
   $("#btn-delete").hidden = !item;
   $("#btn-label-one").hidden = !item;
-  $("#item-meta").textContent = item ? `Terakhir diubah ${formatWaktu(item.diubah)}` : "Kode dibuat otomatis dari lokasi bila dikosongkan.";
+  $("#item-meta").textContent = item ? `Terakhir diubah ${formatWaktu(item.diubah)}` : "Bila kode dikosongkan, kode dibuat dari kategori dan nama barang.";
   clearErrors();
+  previewKode();
   el.dlgItem.showModal();
   if (!item) F("nama").focus();
 }
@@ -385,7 +386,7 @@ el.form.addEventListener("submit", (e) => {
 
   let saved;
   if (editingId) {
-    if (!fields.kode) fields.kode = Core.kodeBaru(fields.lokasi, items);
+    if (!fields.kode) fields.kode = Core.kodeBaru(fields, items);
     saved = update(editingId, fields);
     replaceRow(saved);
   } else {
@@ -414,6 +415,16 @@ $("#btn-delete").addEventListener("click", async () => {
     render();
   });
 });
+
+// Show the code a new item would get while its name and category are typed.
+function previewKode() {
+  const kode = F("kode");
+  if (!kode) return;
+  const others = items.filter((i) => i.id !== editingId);
+  const nama = F("nama").value.trim();
+  kode.placeholder = nama ? `Otomatis: ${Core.kodeBaru({ nama, kategori: F("kategori").value.trim() }, others)}` : "Otomatis bila kosong";
+}
+el.form.addEventListener("input", (e) => { if (e.target.name === "nama" || e.target.name === "kategori") previewKode(); });
 
 $("#btn-label-one").addEventListener("click", () => {
   const item = items.find((i) => i.id === editingId);
@@ -574,7 +585,7 @@ $("#btn-template").addEventListener("click", () => {
   const help = XLSX.utils.aoa_to_sheet([
     ["Petunjuk import"],
     ["Wajib diisi: Nama Barang dan Lokasi. Kolom lain boleh kosong."],
-    ["Kode kosong: kode dibuat otomatis dari lokasi (contoh R1-109)."],
+    ["Kode kosong: kode dibuat otomatis dari kategori dan nama barang (contoh EVP-INN-001)."],
     ["Kode atau Barcode yang sudah ada: barang itu diperbarui dengan isi baris ini."],
     ["Stok Audit kosong berarti belum dihitung."],
     ["Status Barang: " + Core.STATUS_BARANG.join(", ")],

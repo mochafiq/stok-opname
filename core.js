@@ -177,15 +177,54 @@
     return (letters.slice(0, 3) || "BRG");
   }
 
-  function kodeBaru(lokasi, items) {
-    const prefix = prefixLokasi(lokasi);
-    const re = new RegExp("^" + prefix + "-(\\d+)$");
+  function nomorBerikut(prefix, items) {
+    const re = new RegExp("^" + prefix + "-(\\d+)$", "i");
     let max = 0;
     for (const i of items) {
       const m = String(i.kode || "").match(re);
       if (m) max = Math.max(max, +m[1]);
     }
     return `${prefix}-${String(max + 1).padStart(3, "0")}`;
+  }
+
+  // Location codes (LK-001, R1-010) are only used for the bundled seed list, so its codes
+  // stay identical to the labels already printed from it.
+  function kodeLokasi(lokasi, items) {
+    return nomorBerikut(prefixLokasi(lokasi), items);
+  }
+
+  const KATEGORI_KODE = {
+    "Evaporator": "EVP", "Kondensor": "KDS", "Kompresor": "KMP", "Magnetic Clutch (MGC)": "MGC",
+    "Selang": "SLG", "Filter & Dryer": "FLT", "Expansi & Klep": "EXP", "Motor Blower & Fan": "BLW",
+    "Motor Servo": "SRV", "Kelistrikan": "LST", "Oli, Freon & Cairan": "OLI", "Seal & Fitting": "SEL",
+    "Alat & Mesin": "ALT", "Lainnya": "LNS",
+  };
+  function prefixKategori(kategori) {
+    if (KATEGORI_KODE[kategori]) return KATEGORI_KODE[kategori];
+    const letters = String(kategori || "").toUpperCase().replace(/[^A-Z]/g, "");
+    return letters.slice(0, 3) || "LNS";
+  }
+
+  // Words that describe the part or its condition, not what it fits; the middle part of a code
+  // comes from the first word that is left (usually the car or the brand).
+  const KATA_UMUM = new Set(("AC MOBIL MOTOR UNIT ASSY SET PCS BH BUAH ALL NEW OLD LAMA BARU BEKAS RUSAK ORI ORIGINAL " +
+    "GENUINE PARTS PART KW TIPE TYPE MODEL DAN UNTUK BUAT DENGAN TANPA NO DUS BOX KABIN DOUBLE SINGLE DEPAN BELAKANG " +
+    "KIRI KANAN BESAR KECIL PANJANG PENDEK MANUAL DIGITAL UNIVERSAL STANDAR STANDARD FAN HEAD PANEL PRESURE PRESSURE " +
+    "LITER ML KG PK INCH ONLY ASLI KOMPLIT LENGKAP TEBAL TIPIS ABU HITAM PUTIH MERAH BIRU WRENCH").split(" "));
+  function singkatanNama(nama) {
+    for (const kata of String(nama || "").toUpperCase().split(/[^A-Z0-9]+/)) {
+      if (kata.length < 3 || !/[A-Z]/.test(kata) || /^\d/.test(kata) || KATA_UMUM.has(kata)) continue;
+      if (KATEGORI_RULES.some(([, pattern]) => pattern.test(kata))) continue;
+      return kata.slice(0, 3);
+    }
+    return "UMM";
+  }
+
+  // New items: category + 3 letters from the name + running number, e.g. EVP-INN-001.
+  function kodeBaru(fields, items) {
+    const f = fields || {};
+    const kategori = f.kategori || kategoriDari(f.nama);
+    return nomorBerikut(`${prefixKategori(kategori)}-${singkatanNama(f.nama)}`, items || []);
   }
 
   // ---------- Item shape ----------
@@ -195,7 +234,7 @@
     const lokasi = String(fields.lokasi || LOKASI[0]).trim();
     return {
       id: newId(),
-      kode: fields.kode ? String(fields.kode).trim() : kodeBaru(lokasi, items || []),
+      kode: fields.kode ? String(fields.kode).trim() : kodeBaru(fields, items || []),
       barcode: fields.barcode ? String(fields.barcode).trim() : "",
       nama,
       kategori: fields.kategori || kategoriDari(nama),
@@ -247,7 +286,7 @@
       const stokSistem = stok ? parseAngka(stok) : 0;
       if (isNaN(hargaJual) || isNaN(stokSistem)) throw new Error(`Angka tidak terbaca: ${line}`);
       items.push(barangBaru({
-        nama, lokasi, hargaJual, stokSistem,
+        nama, lokasi, hargaJual, stokSistem, kode: kodeLokasi(lokasi, items),
         catatan: catatan || "",
         perluDicek: flag === "!",
         diubah: "2026-12-15T00:00:00.000Z",
@@ -531,7 +570,7 @@
     kategoriDari, statusDari, parseAngka, parseTanggal, formatRupiah,
     selisih, statusAudit, nilaiSelisih, hargaPokok, ringkasan,
     normalisasi, teksCari, cocokKataKunci, filterBarang, cariKode,
-    kodeBaru, barangBaru, validasi, parseSeed,
+    kodeBaru, kodeLokasi, singkatanNama, barangBaru, validasi, parseSeed,
     keBaris, barisDariTabel, rencanaImpor, terapkanImpor,
     tsplLabel, tsplLewati, tsplNama, bungkus, NAMA_BAWAH,
   };
